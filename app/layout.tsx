@@ -4,6 +4,7 @@ import { AuthProvider } from "./components/AuthProvider";
 import SiteHeader from "./components/SiteHeader";
 import AuthModal from "./components/AuthModal";
 import AuthGate from "./components/AuthGate";
+import LiveRoomTicker from "./components/LiveRoomTicker";
 
 export const metadata: Metadata = {
   title: "또간집 클랜 관리 프로그램",
@@ -28,6 +29,7 @@ export default function RootLayout({
       <body>
         <AuthProvider>
           <SiteHeader />
+          <LiveRoomTicker />
           <main className="container">
             <AuthGate>{children}</AuthGate>
           </main>

@@ -1,0 +1,243 @@
+================================================================
+ 프로젝트 한눈에 보기 — "클랜 매니저" (AI 인수인계용 요약)
+ 작성일: 2026-11-30 / 위치: C:\Users\user\Desktop\Manager
+================================================================
+
+이 문서는 다른 AI(또는 개발자)가 이 프로젝트를 처음 보고 바로 이해하고
+작업을 이어갈 수 있도록 정리한 것이다. 자세한 작업 이력은 같은 폴더의
+"변경내역_claude.txt"(57개 항목)에 있다.
+
+
+----------------------------------------------------------------
+1. 이 프로젝트는 무엇인가
+----------------------------------------------------------------
+- 리그 오브 레전드(LoL) 클랜(길드)을 운영하기 위한 웹사이트.
+- 원래 이름(package.json)은 "summonerlog" — 처음엔 전적 검색 사이트로 시작했고,
+  지금은 클랜 운영 도구 + 클랜원용 미니게임/포인트 커뮤니티 사이트로 커졌다.
+- 주요 기능 묶음
+  1) 클랜 운영: 클랜원 관리, 파티 모집, 내전(스크림) 관리, 포인트, 경고/블랙리스트,
+     캘린더, 지인(친구) 관리, 이벤트(경매내전 · 솔랭내기)
+  2) 콘텐츠(미니게임): 사과게임, 에임, 테트리스, 죽림고수, 카드 짝 맞추기, 사천성, 길건너기, 수박게임,
+     블록블라스트, 오목, 장기, 고스톱, 라이어 게임, 끝말잇기, 보드게임(스플렌더), 경품뽑기,
+     가챠샵(잠금), 방꾸미기(아이소메트릭 방), 틀린그림 찾기(보류)
+  3) 디스코드 봇(discord 폴더): 음악 재생, 티켓, 내전 팀 생성 결과를 채널로 전송
+- 사용자 인터페이스, 주석, 문서는 모두 한국어.
+
+
+----------------------------------------------------------------
+2. 기술 스택
+----------------------------------------------------------------
+- Next.js 14 (App Router) + React 18 + TypeScript
+- DB: MariaDB (mysql2/promise). 예전엔 SQLite였으나 MariaDB로 이전함.
+- 엑셀: xlsx  (3D three.js 는 4대4 FPS 삭제와 함께 뺌, 변경내역 [90])
+- 외부 API: Riot Games API (ACCOUNT-V1, SUMMONER-V4, LEAGUE-V4, MATCH-V5) — 서버에서만 호출
+  챔피언 이미지: Data Dragon(ddragon.leagueoflegends.com)
+- 스타일: app/globals.css(약 220KB, 전역) + 각 컴포넌트의 *.module.css
+  다크/라이트 테마 (CSS 변수, :root[data-theme="light"])
+- 포트: 웹 8355 (npm run dev / npm start), 디스코드 봇 HTTP 8354
+- 실시간 게임은 WebSocket 없이 "서버 메모리 방 + 짧은 주기 폴링(50ms~0.6초)" 방식
+
+
+----------------------------------------------------------------
+3. 폴더 구조 (중요한 것만)
+----------------------------------------------------------------
+Manager/
+├─ app/                     Next.js 페이지 + API
+│  ├─ page.tsx              홈
+│  ├─ layout.tsx            공통 레이아웃 (SiteHeader + LiveRoomTicker)
+│  ├─ userInfo/             클랜원 관리 (운영진, 약 115KB 큰 파일)
+│  ├─ party/                파티 모집
+│  ├─ scrim/                내전 관리 (약 108KB 큰 파일)
+│  ├─ points/               포인트 현황/로그/상점
+│  ├─ search/               소환사 전적 검색
+│  ├─ friends/              지인 관리
+│  ├─ calendar/             클랜 공유 캘린더
+│  ├─ event/                이벤트 (경매내전, 솔랭내기)  ※ /auction → /event 리다이렉트
+│  ├─ content/              미니게임 목록 + 각 게임 페이지 (apple, aim, tetris, bamboo,
+│  │                        memory, sichuan, omok, janggi, gostop, seotda, liar, wordchain, boardgame,
+│  │                        lottery, gacha, room, spot)
+│  ├─ components/           공통 컴포넌트
+│  │  ├─ AuthGate.tsx       모든 페이지 입구에서 역할별 접근 제한
+│  │  ├─ SiteHeader.tsx     상단 메뉴 (역할별로 메뉴 다름)
+│  │  ├─ LiveRoomTicker.tsx 대기 중인 게임방 알림 띠
+│  │  ├─ auction/           경매내전 UI
+│  │  ├─ minigame/          각 게임 화면 컴포넌트 (GostopGame.tsx, SplendorBoard.tsx 등)
+│  │  ├─ room/              방꾸미기 (그리기/편집/구경)
+│  │  └─ scrim/             내전 룰렛 탭
+│  └─ api/                  서버 API (route.ts)
+│     ├─ auth/              login, logout, me, signup, check-username, verify-member,
+│     │                     change-password, available-members
+│     ├─ userinfo/          클랜원 CRUD, 계정 연동, 경고, 블랙리스트, 솔랭 동기화 등
+│     ├─ party/, scrim/, points/, calendar/, friends/, auction/, room/
+│     ├─ summoner/, solorank/, tiers/, stats/, champions/, settings/, shop-items/
+│     └─ minigame/<게임명>/ + live(대기방 목록) + weekly-rewards
+├─ lib/                     서버/공용 로직
+│  ├─ db.ts                 DB 연결 + 스키마 자동 생성(ensureSchema) — 핵심 파일
+│  ├─ auth.ts               세션 쿠키, requireAuth / requireAdmin (async)
+│  ├─ riot.ts, ddragon.ts   Riot API / Data Dragon
+│  ├─ scrim.ts, syncScrim.ts 내전 MMR·티어·MVP 계산, Riot 경기 자동 동기화
+│  ├─ points.ts, weeklyReward.ts  포인트, 미니게임 주간 순위 보상(월요일 0시)
+│  ├─ soloTierSync.ts, soloTierScheduler.ts  솔랭 티어 매일 06시 자동 동기화
+│  ├─ roomShared.ts         방꾸미기 상품 목록(CATALOG)·가격·규칙
+│  ├─ *Shared.ts            게임별 규칙/상수/타입 (화면과 서버가 같이 사용)
+│  ├─ *Game.ts / *Room.ts   게임별 서버 메모리 방 상태
+│  ├─ *Record.ts            게임별 전적·포인트 정산 (DB)
+│  ├─ partyPaste.ts, nameMatch.ts  카톡 모집글 붙여넣기 파서, 이름 유사도
+│  ├─ memberVerify.ts, signupShared.ts, rateLimit.ts  회원가입 인증
+│  └─ lottery.ts, gacha.ts, timeRank.ts ...
+├─ public/                  이미지/모델/사운드 (champions, hwatu, mahjong, boardgame/splendor 카드 그림 등)
+├─ scripts/                 1회성 DB 마이그레이션/보정 스크립트(.sql/.js), 서버 셋업
+├─ docs/scrim_mmr_plan.txt  내전 MMR 체계 개편 설계 문서
+├─ discord/                 디스코드 봇 (별도 Node 프로젝트, discord.js 14 + express)
+├─ instrumentation.ts       서버 시작 시 스케줄러 2개 등록
+├─ 변경내역_claude.txt       AI 작업 이력 (커밋 메시지 형식, [1]~[57])
+├─ 클랜매니저_기능설명.txt    초기 기능 설명
+├─ Claude outputs/          이전 작업 때 만든 미리보기 이미지 등 (코드 아님)
+└─ *.bat                    윈도우용 실행/배포/커밋 스크립트
+
+
+----------------------------------------------------------------
+4. 사용자 역할과 권한
+----------------------------------------------------------------
+- users.role: admin(운영진) / subadmin(부운영진) / captain(주장) / member(일반 클랜원)
+  + users.scrim_only = 1 : 내전 전용 관람 계정
+- admin·subadmin: 전체 사용
+- member: /content(미니게임) + /points(포인트 현황만) 만 접근
+- captain: /event(경매내전) 만 접근
+- scrim_only: /scrim 과 내전에 필요한 일부 API만
+- 접근 제한은 AuthGate(화면)에서 하고, 서버 API는 requireAuth/requireAdmin으로 검사.
+  ※ 주의: 변경내역[37]에 따르면 일부 서버 API(/api/party, /api/stats 등)는 아직
+    역할별 권한 확인이 완전하지 않음.
+- 회원가입: 아이디 + 비밀번호 + "클랜원 인증"(클랜원 관리에 등록된 본계정 롤 닉네임#태그)
+  → users.member_id 로 클랜원과 연동 → 운영진 승인 후 로그인 가능.
+- 세션: 서명된 쿠키, 요청마다 DB에서 role/status 확인(5초 캐시), token_version으로
+  비밀번호 변경 시 기존 로그인 무효화.
+
+
+----------------------------------------------------------------
+5. 데이터베이스
+----------------------------------------------------------------
+- lib/db.ts 의 createSchema()가 서버 첫 요청 때 "CREATE TABLE IF NOT EXISTS"로 자동 생성/
+  컬럼 추가함. → 새 테이블을 추가할 때도 이 파일에 넣으면 되고, 별도 SQL 실행 불필요.
+- 주요 테이블
+  · 클랜: members(클랜원), accounts(롤 계정, is_main=본계정), users(로그인 계정),
+    warnings, blacklist, member_friends, played_with, calendar_events
+  · 파티: parties, party_participants, party_participant_history, party_point_settings,
+    rookie_bonus_log
+  · 내전: scrim_matches, scrim_participants, scrim_recruits, scrim_recruit_participants,
+    scrim_ratings(MMR), scrim_mmr_logs
+  · 포인트: point_logs(type: 칼바람/협곡/shop/lottery/omok/gostop/수동 등),
+    members.total_points 가 현재 잔액, shop_items
+  · 이벤트: auction_sessions/players/bids/roster/intro/banner, solorank_sessions/participants/games
+  · 미니게임: aim/tetris/apple/bamboo/memory/sichuan/spot_records, omok_games, janggi_games,
+    lottery_boards/cells/wins, gacha_coupons, minigame_weekly_rewards
+  · 방꾸미기: user_items, user_rooms
+  · 기타: champions, solo_sync_runs, app_migrations
+- 포인트 차감은 항상 "트랜잭션 + 조건부 UPDATE(잔액 ≥ 금액)"로 처리해 마이너스 방지.
+
+
+----------------------------------------------------------------
+6. 핵심 기능별 요점
+----------------------------------------------------------------
+[클랜원 관리 /userInfo]
+- 클랜원 목록(티어·라인·상태), 정보 수정, 롤 계정 연동/본계정 설정, Riot 전적 동기화,
+  경고, 수습(신입) 관리(파티 3판 달성 → 정식 클랜원 전환), 로그인 계정 승인/연동,
+  판수미달 필터(달성일 기준 10일), 솔랭 동기화 상태 표시.
+
+[파티 /party]
+- 모드: 칼바람 / 일반 / 자유랭크 / 솔로랭크. 카톡 모집글 붙여넣기로 자동 입력.
+- 파티 "펑"(종료) 시 포인트 자동 지급: 칼바람은 판수 입력, 협곡은 Riot API로 실제 함께한
+  판수 조회. 수습 동반 +10, 같은 날 중복 지급 방지. 오른쪽에 파티 내역 패널.
+
+[내전 /scrim]
+- 모집/신청, 팀 자동 생성(252가지 조합 전부 계산 → 점수차 작은 후보 3개),
+  Riot 토너먼트 코드(deeplol), 경기 자동 동기화, KDA/DPM/분당CS, 룰렛.
+- MMR: 500점 간격 티어(브론즈 0 ~ 마스터 3000+), 승 +20/패 -20 + 팀 내 MVP 순위 보너스
+  (+8/+4/0/-4/-8). MVP 가중치 KDA .25 / 딜 .20 / CS .05 / KP .35 / 시야 .15.
+  자세한 건 docs/scrim_mmr_plan.txt.
+- 팀 생성 결과를 디스코드 봇(POST http://localhost:8354/send-team)으로 채널에 전송.
+
+[이벤트 /event]
+- 경매내전: 팀장들이 포인트로 선수 입찰, 무대형 화면, 소개사진, 플랜카드.
+- 솔랭내기.
+
+[포인트 /points]
+- 현황(누구나), 적립 로그·상점 관리(운영진). 주간 미니게임 순위 1·2·3등 50·30·10P (월 0시).
+
+[콘텐츠 /content — 미니게임]
+- 기록 랭킹형: 사과게임, 에임, 테트리스, 죽림고수, 카드 짝 맞추기, 사천성(마작패)
+  → 기록 조작 방지를 위해 서버가 시드/입력 기록을 다시 돌려 검증하는 구조가 많음.
+- 온라인 대전형(서버 메모리 방): 오목(판돈 가능), 장기, 고스톱(점당 0.5P 정산), 라이어 게임,
+  끝말잇기(2~6명, 방 만들 때 우승 승수 선택, 사전 lib/wordchainWords.ts), 보드게임(방 만들 때 게임 선택, 지금은 스플렌더 2~4명)
+  ※ 4대4 FPS 는 삭제됨([90])
+  → 모두 '준비 완료'를 눌러야 시작 (방장 말고 모두 준비 → 방장이 시작, 고스톱은 둘 다 준비하면 바로 시작)
+- 블록블라스트: 8×8 블록 퍼즐, 점수 랭킹 (서버가 놓기 기록 재생해서 확인)
+- 혼자: 섯다(컴퓨터 상대, 브라우저 저장)
+- 경품뽑기: 20×20칸, 1회 100P, 실제 경품(1·2등은 운영진이 전달 처리)
+- 가챠샵: 연출만 있고 GACHA_ENABLED=false 로 잠금(패치 예정)
+- 틀린그림 찾기: SPOT_ENABLED=false 로 보류
+- 방꾸미기: 가구 배치, 프로필 아이콘/테두리 구매, 방 넓히기, 다른 사람 방 놀러가기.
+  FREE_FOR_NOW 스위치로 무료 기간 관리 (lib/roomShared.ts)
+- 폭탄돌리기는 삭제됨([49]).
+- 서버를 재시작하면 메모리 방은 사라짐 (오목 판돈 등은 다음 요청 때 자동 반환 처리).
+
+
+----------------------------------------------------------------
+7. 실행 / 배포
+----------------------------------------------------------------
+- 환경변수: .env.example 을 .env.local 로 복사해서 채움.
+  RIOT_API_KEY, RIOT_PLATFORM=kr, RIOT_REGION=asia, DB_HOST/PORT/USER/PASSWORD/NAME,
+  SESSION_SECRET(필수), DEFAULT_ADMIN_PASSWORD, SCRIM_ONLY_PASSWORD, HTTPS,
+  DEEPLOL_TOURNAMENT_PASSWORD, DISCORD_BOT_URL, SOLO_TIER_SYNC(on/off), _HOUR, _DELAY_MS
+- 로컬 실행: npm install → npm run dev (http://localhost:8355)
+  또는 start.bat (없으면 install/build 후 npm start)
+- 배포: deploy-build.bat → .next·public·package.json 등을 deploy.tar.gz 로 묶음
+  → 서버에 올려 npm start. (scripts/setup.sh 는 예전 AWS + docker-compose 셋업용)
+- 커밋: git.bat (tmp_commit_msg.txt 내용으로 커밋, 선택적으로 push)
+- 서버 시작 시 instrumentation.ts가 솔랭 동기화(매일 06시 KST)와 주간 보상(월 0시) 스케줄러 등록.
+- 디스코드 봇: discord/ 폴더에서 npm start (TOKEN, TEAM_CHANNEL_ID 등은 discord/.env)
+
+
+----------------------------------------------------------------
+8. 작업 규칙 / 관례 (이전 AI 작업에서 지켜온 것)
+----------------------------------------------------------------
+- 작업할 때마다 변경내역_claude.txt 맨 아래에 [번호] 제목 (날짜) / [커밋 메시지] /
+  [변경 파일] / [참고] 형식으로 기록을 추가한다.
+- 설명·주석·UI 문구는 쉬운 한국어로.
+- 새 DB 테이블/컬럼은 lib/db.ts 의 createSchema 에 추가 (자동 생성).
+- 게임은 "lib/<게임>Shared.ts(규칙·타입) + lib/<게임>Game.ts(서버 상태) +
+  app/api/minigame/<게임>/route.ts + app/components/minigame/<게임>Game.tsx +
+  app/content/<게임>/page.tsx" 구조를 따르고, app/content/page.tsx 의 GAMES 목록에 카드 추가.
+- 기능 on/off는 상수 스위치로 관리 (SPOT_ENABLED, GACHA_ENABLED, GACHA_TEST_MODE, FREE_FOR_NOW 등).
+- 변경 후 tsc 타입 체크, 필요하면 헤드리스 크롬으로 화면 확인.
+- 다크/라이트 모드 둘 다, 모바일 화면, prefers-reduced-motion 을 고려.
+
+
+----------------------------------------------------------------
+9. 주의할 점
+----------------------------------------------------------------
+- 폴더 안에 비밀 정보 파일이 있음: .env.local, key.pem, cookie.txt, tmp_cookie.txt,
+  discord/.env, discord/token.json, discord/cookies.txt 등. 다른 곳에 공유·커밋 금지
+  (.gitignore 로 빠지게 되어 있음).
+- tmp_*.bat / tmp_*.json 등은 임시 파일 (.gitignore 대상).
+- app/userInfo/page.tsx, app/scrim/page.tsx, globals.css 는 매우 큰 파일이라
+  부분적으로 읽어야 함.
+- Riot 개발 키는 요청 한도가 있음(2분당 100회) — 동기화 로직에 대기/중단 처리가 들어 있음.
+- 실시간 게임 끊김이 계속되면 다음 단계는 WebSocket 전환(서버 실행 방식 변경 필요)이라고
+  기록돼 있음([31]).
+- 장기(janggi) 게임은 코드와 테이블은 있지만 변경내역에는 별도 항목이 없음.
+
+
+----------------------------------------------------------------
+10. 최근 작업 상태 (2026-11-29 기준 마지막 항목)
+----------------------------------------------------------------
+- [49] 고스톱·섯다 추가, 폭탄돌리기 삭제
+- [50] 4대4 FPS 팀 인원 균형
+- [51] 라이어 게임 추가, 주간 보상 11/23 주부터 지급
+- [52][53] 고스톱 효과음/연출, 온라인 1대1 + 점당 1P 정산
+- [54] 방꾸미기 가구·벽지 10P
+- [55] 일반 클랜원도 포인트 현황 보기
+- [56] 사천성 마작 패, 메뉴 순서(홈·파티모집·내전 관리·이벤트·콘텐츠·포인트·캘린더·클랜)
+- [57] 테트리스 DAS 기본값 170ms (한 번 눌렀는데 두 칸 가는 문제)
+
+================================================================

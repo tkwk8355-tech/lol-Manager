@@ -4314,6 +4314,11 @@ a {
 .sc-cand-row:nth-child(odd) { background: rgba(var(--fg-rgb), 0.025); }
 .sc-cand-row .nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sc-cand-row .nm.red { text-align: right; }
+/* 맨 앞 카드와 비교해 팀/라인이 바뀐 사람 */
+.sc-cand-row .nm.moved { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.sc-cand-row .nm.moved::after { content: " ↔"; font-size: 10px; color: var(--muted); }
+.sc-cand-row .nm.red.moved::after { content: none; }
+.sc-cand-row .nm.red.moved::before { content: "↔ "; font-size: 10px; color: var(--muted); }
 .sc-cand-row .ln { font-size: 10px; font-weight: 700; color: var(--muted); text-align: center; }
 .sc-cand-pick { margin-top: auto; padding: 9px 14px; font-size: 12px; font-weight: 700; color: var(--muted); border-top: 1px solid var(--border); text-align: center; transition: color .15s, background .15s; }
 .sc-cand-body:hover .sc-cand-pick { color: #fff; background: var(--accent); border-top-color: var(--accent); }
@@ -4638,6 +4643,11 @@ select:focus-visible, textarea:focus-visible { outline: none; box-shadow: var(--
 .po-msg.bad { color: var(--loss-text); }
 .po-log-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .po-log-head .ui-input { width: 220px; }
+.po-log-filters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.po-log-filters .ui-input { width: 180px; }
+.po-log-filters .ui-input.po-date { width: 150px; }
+.po-log-filters .ui-select { width: 130px; }
+.po-log-filters .muted { color: var(--muted); }
 .po-loading { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(0, 0, 0, 0.3); color: var(--muted); font-size: 13px; }
 .ui-table td.muted, .ui-table .muted { color: var(--muted); }
 .ui-table td.b { font-weight: 700; }
@@ -5809,4 +5819,10 @@ table td, table th, .pt-num, input[type="number"] { font-variant-numeric: tabula
 @media (max-width: 960px) {
   .site-header { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
   .site-auth { margin-left: auto; }
+}
+
+/* 헤더: 넓은 화면에서 메뉴를 가운데로 (로고 · 오른쪽 영역을 같은 폭으로) */
+@media (min-width: 961px) {
+  .site-header > .site-brand { flex: 1 1 0; min-width: 0; }
+  .site-header > .site-auth { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
 }

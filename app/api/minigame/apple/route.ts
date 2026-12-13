@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool, ensureSchema } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
-import { rejectMobile } from "@/lib/minigameDevice";
 import { APPLE_COUNTDOWN_MS, APPLE_GAME_MS, makeAppleBoard, replayAppleMoves } from "@/lib/appleGameShared";
 
 // =============================================================
 // 미니게임: 사과게임 — 기록 저장 + 랭킹 (점수가 높을수록 위)
 // GET  /api/minigame/apple?period=week|all → 랭킹(1인 최고점) + 내 순위
-// POST { action: "start" }           → 새 판을 만들어 돌려주고 시작 시각 기록
+// POST { action: "start" }           → 새 판을 만들어 돌려주고 시작 시각 기록 (폰에서도 가능)
 // POST { action: "submit", moves }   → 서버가 묶음을 다시 따라가 점수 계산 후 저장
 // =============================================================
 
@@ -75,8 +74,6 @@ export async function POST(req: NextRequest) {
   if (!body) return NextResponse.json({ error: "잘못된 요청" }, { status: 400 });
 
   if (body.action === "start") {
-    const mobile = rejectMobile(req);
-    if (mobile) return mobile;
     const board = makeAppleBoard();
     starts.set(userId, { at: Date.now(), board });
     return NextResponse.json({ board });

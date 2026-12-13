@@ -513,19 +513,21 @@ async function awardPartyPoints(pool: mysql.Pool, partyId: number, party: PartyR
   console.log(`[award] partyId=${partyId} mode=${party.mode} hist=${histRows.map((r:any)=>r.nickname).join(",")}`);
   if (histRows.length < 2) { console.log(`[award] skip: hist < 2`); return; }
   const memberData: { memberId: number; nickname: string; puuids: string[]; isRookie: boolean }[] = [];
+  // 등록된 계정(puuid)이 하나도 없는 참가자 — 이 사람 판은 아무도 확인할 수 없다
+  const noAccountNicks: string[] = [];
   for (const h of histRows) {
     const [mRows] = await pool.query(
       `SELECT m.id AS member_id, m.position, a.puuid FROM members m JOIN accounts main_a ON main_a.member_id = m.id AND main_a.is_main = 1 AND main_a.game_name = ? LEFT JOIN accounts a ON a.member_id = m.id AND a.puuid IS NOT NULL`,
       [h.nickname]
     ) as [any[], any];
-    if (!mRows.length) { console.log(`[award] no member for nickname=${h.nickname}`); continue; }
+    if (!mRows.length) { console.log(`[award] no member for nickname=${h.nickname}`); noAccountNicks.push(h.nickname); continue; }
     const memberId = mRows[0].member_id;
     const isRookie = mRows[0].position === '수습';
     const puuids = [...new Set(mRows.map((r: any) => r.puuid).filter(Boolean))] as string[];
     console.log(`[award] ${h.nickname} memberId=${memberId} puuids=${puuids.length}`);
     if (puuids.length) memberData.push({ memberId, nickname: h.nickname, puuids, isRookie });
+    else noAccountNicks.push(h.nickname);
   }
-  if (memberData.length < 2) { console.log(`[award] skip: memberData < 2`); return; }
   const baseTime = party.start_at
     ? new Date(party.start_at.replace(" ", "T") + "+09:00").getTime()
     : new Date(party.created_at.replace(" ", "T")).getTime();
@@ -543,6 +545,55 @@ async function awardPartyPoints(pool: mysql.Pool, partyId: number, party: PartyR
     if (!matchCache.has(mid)) matchCache.set(mid, await getMatch(mid));
     return matchCache.get(mid);
   }
+
+  // 1단계: 참가자마다 등록 계정들로 파티 시간대·큐에 맞는 판을 먼저 모은다.
+  // 시간대 판이 하나도 없는 사람은 괄호에 적은 부계정이 등록 안 됐을(또는 안 왔을) 가능성이 높다.
+  const windowMatchIds = new Map<number, string[]>();
+  for (const { memberId, puuids } of memberData) {
+    const idResults = await Promise.all(
+      puuids.map((puuid) =>
+        getMatchIds(puuid, 50, startTime, queueType).catch((e) => {
+          console.log(`[award] getMatchIds err puuid=${puuid}`, e.message);
+          return [] as string[];
+        })
+      )
+    );
+    const inWindow: string[] = [];
+    for (const mid of new Set(idResults.flat())) {
+      try {
+        const match = await fetchMatch(mid);
+        const created = Math.floor(match.info.gameCreation / 1000);
+        if (created < startTime || created > endTime) continue;
+        if (!queueIds.includes(match.info.queueId)) continue;
+        inWindow.push(mid);
+      } catch { continue; }
+    }
+    windowMatchIds.set(memberId, inWindow);
+  }
+  const noRecordNicks = memberData.filter((m) => (windowMatchIds.get(m.memberId) ?? []).length === 0).map((m) => m.nickname);
+  console.log(`[award] noAccount=${noAccountNicks.join(",")} noRecord=${noRecordNicks.join(",")}`);
+
+  // 적립이 안 된(0점) 이유를 적는다. 나 말고 다른 참가자 때문이면 그 사람 이름을 남긴다.
+  const blameNote = (selfNick: string): string => {
+    const culprits = [...noAccountNicks, ...noRecordNicks];
+    if (culprits.length === 0) return "";
+    return ` [${culprits.map((n) => (n === selfNick ? "본인" : n)).join(", ")} 계정 미등록]`;
+  };
+  const clip = (s: string) => (s.length > 255 ? s.slice(0, 254) + "…" : s);
+
+  // 확인 가능한 사람이 1명뿐이면 파티 판정을 할 수 없다 — 그래도 남은 사람에게 이유는 남긴다
+  if (memberData.length < 2) {
+    console.log(`[award] skip: memberData < 2`);
+    for (const m of memberData) {
+      if (m.isRookie) continue;
+      const note = blameNote(m.nickname);
+      if (!note) continue;
+      const withMembers = histRows.filter((h: any) => h.nickname !== m.nickname).map((h: any) => h.nickname).join(",") || null;
+      await givePoints(pool, m.memberId, 0, pointType, 0, clip(`파티 적립 안 됨${note}${partyLabel(party)}`), givenBy, partyId, 0, null, "party", withMembers);
+    }
+    return;
+  }
+
   for (const { memberId, nickname, puuids, isRookie } of memberData) {
     const checkType = isRookie ? "rookie_session" : pointType;
     const partyStartAt = party.start_at ?? party.created_at;
@@ -570,27 +621,15 @@ async function awardPartyPoints(pool: mysql.Pool, partyId: number, party: PartyR
         continue;
       }
     }
-    const myMatchIds = new Set<string>();
-    const idResults = await Promise.all(
-      puuids.map((puuid) =>
-        getMatchIds(puuid, 50, startTime, queueType).catch((e) => {
-          console.log(`[award] getMatchIds err puuid=${puuid}`, e.message);
-          return [] as string[];
-        })
-      )
-    );
-    for (const ids of idResults) ids.forEach((id) => myMatchIds.add(id));
-    console.log(`[award] memberId=${memberId} matchIds=${myMatchIds.size}`);
+    const myMatchIds = windowMatchIds.get(memberId) ?? [];
+    console.log(`[award] memberId=${memberId} matchIds(in window)=${myMatchIds.length}`);
     let validGames = 0, playedWithRookie = false;
     for (const mid of myMatchIds) {
       try {
         const match = await fetchMatch(mid);
-        const created = Math.floor(match.info.gameCreation / 1000);
-        if (created < startTime || created > endTime) continue;
-        if (!queueIds.includes(match.info.queueId)) continue;
         const matchPuuids: string[] = match.info.participants.map((p: any) => p.puuid);
         const hasPartyMate = matchPuuids.some((p) => !puuids.includes(p) && allPartyPuuids.has(p));
-        console.log(`[award] match=${mid} queueId=${match.info.queueId} hasPartyMate=${hasPartyMate} created=${new Date(created*1000).toISOString()}`);
+        console.log(`[award] match=${mid} queueId=${match.info.queueId} hasPartyMate=${hasPartyMate} created=${new Date(match.info.gameCreation).toISOString()}`);
         if (!hasPartyMate) continue;
         validGames++;
         if (!isRookie && rookiePuuids.size > 0 && matchPuuids.some((p) => rookiePuuids.has(p))) playedWithRookie = true;
@@ -631,7 +670,7 @@ async function awardPartyPoints(pool: mysql.Pool, partyId: number, party: PartyR
         console.log(`[award] +${rookieBonus} rookie bonus to memberId=${memberId}`);
       }
     } else if (totalGames < minGames && validGames > 0) {
-      await givePoints(pool, memberId, 0, pointType, validGames, `파티 ${totalGames}판 누적 (미달)${partyLabel(party)}`, givenBy, partyId, 0, null, "party", withMembersNormal);
+      await givePoints(pool, memberId, 0, pointType, validGames, clip(`파티 ${totalGames}판 누적 (미달)${blameNote(nickname)}${partyLabel(party)}`), givenBy, partyId, 0, null, "party", withMembersNormal);
       console.log(`[award] logged ${validGames} games (under min, total=${totalGames}) for memberId=${memberId}`);
       if (rookieBonus > 0) {
         await givePoints(pool, memberId, rookieBonus, pointType, 0, `파티 (수습 동반 보너스)${partyLabel(party)}`, givenBy, partyId, 0, null, "party", withMembersNormal);
@@ -640,6 +679,10 @@ async function awardPartyPoints(pool: mysql.Pool, partyId: number, party: PartyR
     } else if (alreadyGotPoints && rookieBonus > 0) {
       await givePoints(pool, memberId, rookieBonus, pointType, 0, `파티 (수습 동반 추가보너스)${partyLabel(party)}`, givenBy, partyId, 0, null, "party", withMembersNormal);
       console.log(`[award] +${rookieBonus} rookie bonus (additional party) to memberId=${memberId}`);
+    } else if (validGames === 0 && !alreadyGotPoints && blameNote(nickname)) {
+      // 같이 한 판이 하나도 안 잡힌 경우 — 예전엔 아무 기록도 안 남았다. 누구 때문인지 +0으로 남긴다
+      await givePoints(pool, memberId, 0, pointType, 0, clip(`파티 적립 안 됨${blameNote(nickname)}${partyLabel(party)}`), givenBy, partyId, 0, null, "party", withMembersNormal);
+      console.log(`[award] logged 0pts with reason for memberId=${memberId}`);
     } else {
       console.log(`[award] skip memberId=${memberId}: totalGames=${totalGames} alreadyGotPoints=${alreadyGotPoints}`);
     }

@@ -21,7 +21,6 @@ export default function AuthModal() {
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [riotId, setRiotId] = useState("");
-  const [nickname, setNickname] = useState("");
   const [idCheck, setIdCheck] = useState<Check>(IDLE);
   const [memberCheck, setMemberCheck] = useState<Check & { nickname?: string }>(IDLE);
   const [error, setError] = useState("");
@@ -31,7 +30,7 @@ export default function AuthModal() {
   useEffect(() => {
     if (!authModalOpen) return;
     setMode(authModalMode);
-    setUsername(""); setPassword(""); setPassword2(""); setRiotId(""); setNickname("");
+    setUsername(""); setPassword(""); setPassword2(""); setRiotId("");
     setIdCheck(IDLE); setMemberCheck(IDLE);
     setError(""); setInfo("");
   }, [authModalOpen, authModalMode]);
@@ -75,7 +74,7 @@ export default function AuthModal() {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ riotId }),
       });
       const j = await res.json();
-      setMemberCheck(j.ok ? { state: "ok", msg: `클랜원 '${j.nickname}'님으로 확인됐어요.`, nickname: j.nickname } : { state: "bad", msg: j.error || "확인하지 못했어요." });
+      setMemberCheck(j.ok ? { state: "ok", msg: `클랜원 '${j.nickname}'님으로 확인됐어요. 사이트에서도 이 이름으로 표시돼요.`, nickname: j.nickname } : { state: "bad", msg: j.error || "확인하지 못했어요." });
     } catch { setMemberCheck({ state: "bad", msg: "네트워크 오류" }); }
   }
 
@@ -94,7 +93,7 @@ export default function AuthModal() {
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password, riotId, nickname: nickname.trim() }),
+        body: JSON.stringify({ username: username.trim(), password, riotId }),
       });
       const json = await res.json();
       if (!res.ok) { setError(json.error || "가입 실패"); return; }
@@ -162,16 +161,13 @@ export default function AuthModal() {
             <input className="login-input" type="password" placeholder="비밀번호 확인" value={password2} autoComplete="new-password" onChange={(e) => setPassword2(e.target.value)} />
             {(pwShort || pwMismatch) && <div className={`${styles.status} ${styles.bad}`}>✕ {pwShort ? `${MIN_PASSWORD}자 이상 입력해 주세요.` : "비밀번호가 서로 달라요."}</div>}
 
-            <label className={styles.label}>클랜원 인증 <small>클랜에 등록된 내 롤 계정</small></label>
+            <label className={styles.label}>클랜원 인증 <small>클랜에 등록된 내 롤 본계정 (부계정 X)</small></label>
             <div className={styles.row}>
               <input className="login-input" placeholder="닉네임#태그 (예: 또간집#KR1)" value={riotId}
                      onChange={(e) => { setRiotId(e.target.value); setMemberCheck(IDLE); }} />
               <button type="button" className={styles.checkBtn} onClick={checkMember} disabled={memberCheck.state === "checking" || !riotId.trim()}>클랜원 확인</button>
             </div>
             {status(memberCheck)}
-
-            <label className={styles.label}>사이트 닉네임 <small>선택</small></label>
-            <input className="login-input" maxLength={30} placeholder={memberCheck.nickname ? `비워 두면 '${memberCheck.nickname}'` : "비워 두면 클랜원 이름으로"} value={nickname} onChange={(e) => setNickname(e.target.value)} />
           </>
         )}
 

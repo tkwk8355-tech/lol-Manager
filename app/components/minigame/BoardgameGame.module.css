@@ -1,0 +1,104 @@
+/* 보드게임 — 끝말잇기와 같은 틀 (방 목록 · 방 · 채팅). 판 화면은 SplendorBoard.module.css */
+.page { display: flex; flex-direction: column; gap: 14px; }
+
+/* ---------- 방 목록 ---------- */
+.title { margin: 0; font-size: 22px; font-weight: 800; }
+.sub { margin: 6px 0 0; color: var(--muted); font-size: 14px; max-width: 680px; line-height: 1.55; }
+.createCard { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.createRow { display: flex; gap: 8px; }
+.input {
+  height: 38px; padding: 0 12px; min-width: 0; flex: 1;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--card); color: var(--text); font: inherit; font-size: 14px;
+}
+.input:focus { outline: 2px solid color-mix(in srgb, var(--accent, #7cc4ff) 50%, transparent); outline-offset: 1px; }
+
+.gamePick { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.gameOpt {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 12px; text-align: left; font: inherit; color: var(--text);
+  border: 1.5px solid var(--border); background: var(--card-2); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease;
+}
+.gameOpt:focus-visible { outline: 2px solid #e5b22b; outline-offset: 2px; }
+.gameOn { border-color: #e5b22b; box-shadow: 0 0 0 3px color-mix(in srgb, #e5b22b 22%, transparent); }
+.gameSoon, .gameOpt:disabled { cursor: default; opacity: .5; border-style: dashed; }
+.gameIcon { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 10px; font-size: 22px; background: color-mix(in srgb, #1d4a3c 80%, transparent); }
+.gameText { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gameText b { font-size: 15px; }
+.gameText small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.gameMeta { font-size: 12px; font-weight: 700; color: #d99a0b; }
+
+.roomList { display: flex; flex-direction: column; gap: 8px; }
+.roomRow { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.roomIcon { font-size: 22px; }
+.roomMain { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.roomName { font-weight: 700; }
+.roomMeta { color: var(--muted); font-size: 13px; }
+.badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; color: #e0503f; background: color-mix(in srgb, #e0503f 14%, transparent); }
+.badgeWait { color: #2f9e5b; background: color-mix(in srgb, #2f9e5b 14%, transparent); }
+.error { padding: 10px 14px; border-radius: 8px; font-size: 14px; background: var(--loss-bg); color: var(--loss-text); }
+.dim { margin: 0; color: var(--muted); font-size: 12.5px; }
+.rules { padding: 16px 18px; font-size: 13.5px; line-height: 1.6; }
+.rules h4 { margin: 0 0 6px; font-size: 14px; }
+.rules ol { margin: 0 0 12px; padding-left: 20px; color: var(--muted); }
+.rules b { color: var(--text); }
+.monsters { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 10px; font-size: 13px; }
+
+/* 규칙 영상 링크 */
+.videoLink { margin: 2px 0 10px; font-size: 13.5px; color: var(--text); }
+.videoLink a { color: #e0503f; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.videoLink a:hover { color: #ff6a5a; }
+.lobbyVideo { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 800; color: #ffd27a; text-decoration: underline; text-underline-offset: 3px; }
+.lobbyVideo:hover { color: #ffe39a; }
+
+/* ---------- 방 ---------- */
+.roomHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.roomTitle { margin: 0; font-size: 19px; font-weight: 800; }
+.backBtn { height: 34px; }
+.gameTag { font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px; color: #d99a0b; background: color-mix(in srgb, #ffc53d 16%, transparent); }
+
+.lobby {
+  display: flex; align-items: center; gap: 22px; padding: 22px 24px; border-radius: 18px; color: #f3eedf;
+  background: radial-gradient(ellipse at 20% 0%, rgba(255, 255, 255, 0.08), transparent 60%), linear-gradient(160deg, #1d4a3c, #123329 70%);
+}
+.lobbyArt { display: flex; gap: 6px; font-size: 38px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
+.lobbyArt span { animation: bob 2.4s ease-in-out infinite; }
+.lobbyArt span:nth-child(2) { animation-delay: .3s; }
+.lobbyArt span:nth-child(3) { animation-delay: .6s; }
+.lobbyText b { font-size: 22px; }
+.lobbyText p { margin: 4px 0 0; }
+.lobby .dim { color: rgba(243, 238, 223, 0.7); }
+
+.bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 380px); gap: 14px; align-items: start; }
+.seats { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); }
+.seatList { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.seat { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--border); }
+.seatMe { border-color: #e5b22b; }
+.seatEmpty { align-items: center; justify-content: center; color: var(--muted); font-size: 13px; border-style: dashed; min-height: 62px; }
+.seatName { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.readyTag, .notReadyTag, .hostTag { align-self: flex-start; font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+.readyTag { color: #fff; background: #2f9e5b; }
+.notReadyTag { color: var(--muted); background: color-mix(in srgb, var(--muted) 16%, transparent); }
+.hostTag { color: #8a5a00; background: #ffe39a; }
+.readyBar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: auto; }
+.barHint { flex: 1; min-width: 160px; font-size: 13.5px; color: var(--muted); }
+
+.chatBox { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); min-height: 220px; grid-column: 2; }
+.bottom > .chatBox:only-child { grid-column: 1 / -1; }
+.chatTitle { font-size: 12.5px; font-weight: 800; color: var(--muted); }
+.chatList { flex: 1; min-height: 150px; max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.45; }
+.msg { word-break: break-all; }
+.msg b { margin-right: 3px; }
+.system { color: var(--muted); font-size: 12.5px; }
+.move { padding: 3px 7px; border-radius: 6px; background: color-mix(in srgb, #1d4a3c 22%, transparent); }
+.move b { color: #2f9e8f; }
+.chat.mine b { color: #d99a0b; }
+.chatForm { display: flex; gap: 6px; }
+
+@media (max-width: 860px) {
+  .bottom { grid-template-columns: 1fr; }
+  .chatBox { grid-column: auto; }
+  .lobby { flex-direction: column; text-align: center; gap: 10px; }
+}
+
+@keyframes bob { 50% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .lobbyArt span { animation: none; } }

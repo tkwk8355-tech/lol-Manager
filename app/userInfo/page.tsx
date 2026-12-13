@@ -129,6 +129,7 @@ function soloScore(t: TierInfo | null): number | null {
 
 // 페이지당 표시 인원 선택지
 const PAGE_SIZES = [10, 20]; 
+const ACCOUNT_PAGE_SIZE = 20; // 로그인 계정 목록 한 페이지
 // 라인 필터 키 목록
 const LINE_KEYS = ["TOP", "JG", "MID", "ADC", "SUP", "ARAM"] as const; 
 
@@ -147,6 +148,15 @@ interface LinkedUser {
   riotId?: string | null;         // 연동된 클랜원의 롤 계정 (가입 승인 때 확인용)
 }
 
+// 로그인 계정 목록 정렬 기준
+type AccountSortKey = "default" | "username" | "nickname" | "member" | "status" | "role" | "created";
+// 권한 키 (권한 셀렉트 값과 같음) 와 정렬 순서
+function accountRoleKey(u: LinkedUser) { return u.scrimOnly ? "scrim" : u.role; }
+const ACCOUNT_ROLE_ORDER: Record<string, number> = { admin: 0, subadmin: 1, captain: 2, scrim: 3, member: 4, away: 5 };
+const ACCOUNT_ROLE_LABEL: Record<string, string> = { admin: "운영진", subadmin: "부운영진", captain: "팀장", scrim: "내전", member: "일반", away: "외출" };
+// 상태 정렬 순서: 승인 대기 → 승인 → 외출
+function accountStatusRank(u: LinkedUser) { return u.status === "pending" ? 0 : u.role === "away" ? 2 : 1; }
+
 // 클랜원 목록 페이지 메인 컴포넌트
 export default function UserInfoPage() {
   const { user, isAdmin, loading: authLoading, openAuthModal } = useAuth();
@@ -159,6 +169,25 @@ export default function UserInfoPage() {
   
   const [users, setUsers] = useState<LinkedUser[]>([]);
   const [linkMsg, setLinkMsg] = useState("");
+  const [accountPage, setAccountPage] = useState(0); // 계정 목록 페이지 (ACCOUNT_PAGE_SIZE명씩)
+  // 계정 목록 검색 / 필터 / 정렬
+  const [accountQuery, setAccountQuery] = useState("");
+  const [accountFilter, setAccountFilter] = useState<"" | "pending" | "unlinked" | "away">("");
+  const [accountRole, setAccountRole] = useState(""); // "" = 전체, 아니면 accountRoleKey 값
+  const [accountSort, setAccountSort] = useState<AccountSortKey>("default");
+  const [accountSortDir, setAccountSortDir] = useState<"asc" | "desc">("asc");
+  // 헤더 클릭: 1번 정방향 → 2번 역방향 → 3번 기본(승인 대기 먼저, 권한순 → 닉네임순)
+  function toggleAccountSort(key: AccountSortKey) {
+    const firstDir = key === "created" ? "desc" : "asc";
+    if (accountSort !== key) { setAccountSort(key); setAccountSortDir(firstDir); }
+    else if (accountSortDir === firstDir) { setAccountSortDir(firstDir === "asc" ? "desc" : "asc"); }
+    else { setAccountSort("default"); setAccountSortDir("asc"); }
+    setAccountPage(0);
+  }
+  function accountSortMark(key: AccountSortKey) {
+    if (accountSort !== key) return <span style={{ opacity: 0.35, marginLeft: 4 }}>↕</span>;
+    return <span style={{ marginLeft: 4, color: "var(--win-text)" }}>{accountSortDir === "asc" ? "▲" : "▼"}</span>;
+  }
 
 // 로그인 계정 목록 불러오기 (관리자 전용)
   async function loadUsers() {
@@ -1624,19 +1653,105 @@ export default function UserInfoPage() {
           <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--muted)" }}>
             가입 신청은 롤 계정으로 클랜원 확인을 거쳐 들어와요. 연동 클랜원과 롤 계정이 본인이 맞는지 보고 승인해 주세요. (클랜원 1명당 계정 1개)
           </p>
+          {(() => {
+            // 검색: 아이디 · 닉네임 · 연동 클랜원 · 롤 계정
+            const q = accountQuery.trim().toLowerCase();
+            const filteredUsers = users.filter((u) => {
+              if (accountFilter === "pending" && u.status !== "pending") return false;
+              if (accountFilter === "unlinked" && u.memberNickname) return false;
+              if (accountFilter === "away" && u.role !== "away") return false;
+              if (accountRole && accountRoleKey(u) !== accountRole) return false;
+              if (!q) return true;
+              return [u.username, u.nickname, u.memberNickname, u.riotId].some((s) => s && s.toLowerCase().includes(q));
+            });
+            const ko = (a?: string | null, b?: string | null) => {
+              // 빈 값은 방향과 상관없이 맨 뒤로 보내기 위해 호출하는 쪽에서 처리
+              return (a ?? "").localeCompare(b ?? "", "ko", { numeric: true, sensitivity: "base" });
+            };
+            const dirMul = accountSortDir === "asc" ? 1 : -1;
+            const roleCmp = (a: LinkedUser, b: LinkedUser) => (ACCOUNT_ROLE_ORDER[accountRoleKey(a)] ?? 9) - (ACCOUNT_ROLE_ORDER[accountRoleKey(b)] ?? 9);
+            // 기본: 승인 대기 계정은 맨 앞에 (다른 페이지에 묻혀서 놓치지 않게), 나머지는 권한순 → 같은 권한 안에서 닉네임순
+            const sortedUsers = [...filteredUsers].sort((a, b) => {
+              switch (accountSort) {
+                case "username": return ko(a.username, b.username) * dirMul;
+                case "nickname": return ko(a.nickname, b.nickname) * dirMul;
+                case "member": {
+                  if (!a.memberNickname !== !b.memberNickname) return a.memberNickname ? -1 : 1; // 연동 안 된 계정은 항상 뒤
+                  return ko(a.memberNickname, b.memberNickname) * dirMul;
+                }
+                case "status": return ((accountStatusRank(a) - accountStatusRank(b)) * dirMul) || a.id - b.id;
+                case "role": return (roleCmp(a, b) * dirMul) || ko(a.nickname, b.nickname);
+                case "created": {
+                  const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+                  const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+                  return ((ta - tb) || (a.id - b.id)) * dirMul;
+                }
+                default: return Number(b.status === "pending") - Number(a.status === "pending") || roleCmp(a, b) || ko(a.nickname, b.nickname) || a.id - b.id;
+              }
+            });
+            const accountPages = Math.max(1, Math.ceil(sortedUsers.length / ACCOUNT_PAGE_SIZE));
+            const curAccountPage = Math.min(accountPage, accountPages - 1);
+            const pageUsers = sortedUsers.slice(curAccountPage * ACCOUNT_PAGE_SIZE, (curAccountPage + 1) * ACCOUNT_PAGE_SIZE);
+            const accountPager = (sortedUsers.length > ACCOUNT_PAGE_SIZE || (q || accountFilter || accountRole)) && sortedUsers.length > 0 && (
+              <div className="pager">
+                <div className="page-size">{(q || accountFilter || accountRole) ? `${sortedUsers.length}개 / 전체 ${users.length}개` : `총 ${sortedUsers.length}개`} · {ACCOUNT_PAGE_SIZE}개씩</div>
+                <div className="page-nav">
+                  <button disabled={curAccountPage <= 0} onClick={() => setAccountPage(curAccountPage - 1)}>‹</button>
+                  <span>{curAccountPage + 1} / {accountPages}</span>
+                  <button disabled={curAccountPage >= accountPages - 1} onClick={() => setAccountPage(curAccountPage + 1)}>›</button>
+                </div>
+              </div>
+            );
+            const sortTh = (key: AccountSortKey, label: string, title: string) => (
+              <th onClick={() => toggleAccountSort(key)} title={title}
+                style={{ textAlign: "left", padding: "6px 8px", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}>
+                {label}{accountSortMark(key)}
+              </th>
+            );
+            const pendingCount = users.filter(u => u.status === "pending").length;
+            const unlinkedCount = users.filter(u => !u.memberNickname).length;
+            const awayCount = users.filter(u => u.role === "away").length;
+            const setFilter = (f: typeof accountFilter) => { setAccountFilter(accountFilter === f ? "" : f); setAccountPage(0); };
+            return (<>
+          <div className="ui-toolbar">
+            <div className="ui-search">
+              <span className="ic">⌕</span>
+              <input
+                type="text"
+                placeholder="아이디 · 닉네임 · 클랜원 · 롤 계정 검색"
+                value={accountQuery}
+                onChange={(e) => { setAccountQuery(e.target.value); setAccountPage(0); }}
+                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+              />
+              {accountQuery && <button className="clr" onClick={() => { setAccountQuery(""); setAccountPage(0); }}>✕</button>}
+            </div>
+            <div className="ui-filter-chips">
+              <button className={`ui-chip ${accountFilter === "pending" ? "on" : ""}`} onClick={() => setFilter("pending")}>승인 대기 {pendingCount}</button>
+              <button className={`ui-chip ${accountFilter === "unlinked" ? "on" : ""}`} onClick={() => setFilter("unlinked")}>연동 안 됨 {unlinkedCount}</button>
+              <button className={`ui-chip ${accountFilter === "away" ? "on" : ""}`} onClick={() => setFilter("away")}>외출 {awayCount}</button>
+              <select value={accountRole} onChange={(e) => { setAccountRole(e.target.value); setAccountPage(0); }}
+                style={{ padding: "4px 8px", borderRadius: 999, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 12.5 }}>
+                <option value="">권한 전체</option>
+                {Object.keys(ACCOUNT_ROLE_ORDER).map((r) => (
+                  <option key={r} value={r}>{ACCOUNT_ROLE_LABEL[r]} {users.filter(u => accountRoleKey(u) === r).length}</option>
+                ))}
+              </select>
+            </div>
+          </div>
           <table className="ui-table">
             <thead>
               <tr>
-                <th style={{ textAlign: "left", padding: "6px 8px" }}>아이디</th>
-                <th style={{ textAlign: "left", padding: "6px 8px" }}>닉네임</th>
-                <th style={{ textAlign: "left", padding: "6px 8px" }}>연동 클랜원</th>
-                <th style={{ textAlign: "left", padding: "6px 8px" }}>상태</th>
-                <th style={{ textAlign: "left", padding: "6px 8px" }}>권한</th>
+                {sortTh("username", "아이디", "아이디순")}
+                {sortTh("nickname", "닉네임", "닉네임순")}
+                {sortTh("member", "연동 클랜원", "클랜원 이름순")}
+                {sortTh("status", "상태", "승인 대기 → 승인 → 외출")}
+                {sortTh("role", "권한", "운영진 → 일반 순")}
+                {sortTh("created", "가입일", "최근 가입순")}
                 <th style={{ textAlign: "right", padding: "6px 8px" }}>관리</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {pageUsers.map((u) => (
                 <tr key={u.id} style={{ borderBottom: "1px solid var(--border)", background: u.status === "pending" ? "rgba(231,76,60,0.06)" : undefined }}>
                   <td style={{ padding: "8px", fontWeight: 700 }}>{u.username}</td>
                   <td style={{ padding: "8px" }}>{u.nickname}</td>
@@ -1661,6 +1776,8 @@ export default function UserInfoPage() {
                   <td style={{ padding: "8px" }}>
                     {u.status === "pending" ? (
                       <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 7px", borderRadius: 5, background: "rgba(231,76,60,0.18)", color: "#f1948a" }}>승인 대기</span>
+                    ) : u.role === "away" ? (
+                      <span title="외출 중 — 로그인할 수 없어요" style={{ fontSize: 11, fontWeight: 800, padding: "2px 7px", borderRadius: 5, background: "rgba(149,165,166,0.2)", color: "#95a5a6" }}>외출 중</span>
                     ) : (
                       <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 7px", borderRadius: 5, background: "rgba(46,204,113,0.18)", color: "#2ecc71" }}>승인</span>
                     )}
@@ -1674,10 +1791,14 @@ export default function UserInfoPage() {
                         <option value="scrim">내전</option>
                         <option value="subadmin">부운영진</option>
                         <option value="admin">운영진</option>
+                        <option value="away">외출 (로그인 막힘)</option>
                       </select>
                     ) : (
-                      <span className={`auth-role-badge ${u.role}`}>{u.role === "admin" ? "운영진" : u.role === "subadmin" ? "부운영진" : u.role === "captain" ? "팀장" : u.scrimOnly ? "내전" : "일반"}</span>
+                      <span className={`auth-role-badge ${u.role}`}>{u.role === "admin" ? "운영진" : u.role === "subadmin" ? "부운영진" : u.role === "captain" ? "팀장" : u.role === "away" ? "외출" : u.scrimOnly ? "내전" : "일반"}</span>
                     )}
+                  </td>
+                  <td style={{ padding: "8px", whiteSpace: "nowrap", fontSize: 12.5, color: "var(--muted)" }}>
+                    {u.createdAt ? new Date(u.createdAt).toLocaleDateString("ko-KR", { year: "2-digit", month: "2-digit", day: "2-digit" }) : "-"}
                   </td>
                   <td style={{ padding: "8px", textAlign: "right", whiteSpace: "nowrap" }}>
                     {u.status === "pending" && (
@@ -1701,10 +1822,16 @@ export default function UserInfoPage() {
                 </tr>
               ))}
               {users.length === 0 && (
-                <tr><td colSpan={6} style={{ padding: "12px 8px", color: "var(--muted)" }}>로그인 계정이 없습니다.</td></tr>
+                <tr><td colSpan={7} style={{ padding: "12px 8px", color: "var(--muted)" }}>로그인 계정이 없습니다.</td></tr>
+              )}
+              {users.length > 0 && sortedUsers.length === 0 && (
+                <tr><td colSpan={7} style={{ padding: "12px 8px", color: "var(--muted)" }}>조건에 맞는 계정이 없습니다.</td></tr>
               )}
             </tbody>
           </table>
+          {accountPager}
+            </>);
+          })()}
         </div>
       )}
       {/* 클랜원 목록 */}

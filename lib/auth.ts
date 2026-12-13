@@ -151,6 +151,7 @@ export async function getSessionFromRequest(req: NextRequest): Promise<SessionPa
   }
   if (!state) return null;
   if (state.status === "pending") return null;
+  if ((state.role as string) === "away") return null; // 외출 중: 로그인 상태도 바로 끊는다
   if ((payload.tv ?? 0) !== state.tokenVersion) return null;
   return { ...payload, role: state.role, nickname: state.nickname, scrimOnly: state.scrimOnly };
 }

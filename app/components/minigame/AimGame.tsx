@@ -9,7 +9,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../AuthProvider";
+import ProfileName from "../ProfileName";
 import styles from "./AimGame.module.css";
+import { WeeklyRewardFooter, useRankPreview } from "./RankPreview";
+import rp from "./RankPreview.module.css";
 import { AIM_DURATION_MS, AIM_HIT_POINTS, AIM_MAX_BONUS, AIM_MISS_PENALTY } from "@/lib/aimGameShared";
 
 const W = 960;
@@ -73,8 +76,9 @@ export default function AimGame() {
   const [phase, setPhase] = useState<Phase>("ready");
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
-  const [period, setPeriod] = useState<"week" | "all">("week");
+  const [period] = useState<"week" | "all">("week"); // 기록 게임은 이번 주 순위만 (월요일 0시 초기화)
   const [rank, setRank] = useState<RankRes | null>(null);
+  const { shown: shownRank, more: rankMore } = useRankPreview(rank?.ranking ?? [], period);
   const [sound, setSound] = useState(true);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -421,23 +425,23 @@ export default function AimGame() {
                 <div className={styles.card}>
                   {result ? (
                     <>
-                      {result.isNewBest && <div className={styles.newBest}>🎉 개인 신기록!</div>}
-                      <div className={styles.scoreLabel}>점수</div>
-                      <div className={styles.score}>{result.score.toLocaleString()}</div>
-                      <div className={styles.stats}>
-                        <div><b>{result.hits}</b><span>맞힘</span></div>
-                        <div><b>{accuracy}%</b><span>명중률</span></div>
-                        <div><b>{result.avgMs ? `${result.avgMs}ms` : "-"}</b><span>평균 간격</span></div>
-                      </div>
-                      <div className={styles.meta}>
-                        내 최고 {result.best.toLocaleString()}점{result.weekRank ? ` · 이번 주 ${result.weekRank}위` : ""}
-                      </div>
-                      <button className={`btn-primary ${styles.startBtn}`} onClick={start}>다시 하기</button>
+                        {result.isNewBest && <div className={styles.newBest}>🎉 개인 신기록!</div>}
+                        <div className={styles.scoreLabel}>점수</div>
+                        <div className={styles.score}>{result.score.toLocaleString()}</div>
+                        <div className={styles.stats}>
+                          <div><b>{result.hits}</b><span>맞힘</span></div>
+                          <div><b>{accuracy}%</b><span>명중률</span></div>
+                          <div><b>{result.avgMs ? `${result.avgMs}ms` : "-"}</b><span>평균 간격</span></div>
+                        </div>
+                        <div className={styles.meta}>
+                          내 최고 {result.best.toLocaleString()}점{result.weekRank ? ` · 이번 주 ${result.weekRank}위` : ""}
+                        </div>
+                        <button className={`btn-primary ${styles.startBtn}`} onClick={start}>다시 하기</button>
                     </>
                   ) : error ? (
                     <>
-                      <p className={styles.errorText}>{error}</p>
-                      <button className={`btn-primary ${styles.startBtn}`} onClick={start}>다시 하기</button>
+                        <p className={styles.errorText}>{error}</p>
+                        <button className={`btn-primary ${styles.startBtn}`} onClick={start}>다시 하기</button>
                     </>
                   ) : (
                     <div className={styles.saving}>기록 저장 중…</div>
@@ -452,34 +456,35 @@ export default function AimGame() {
         <aside className={`ui-card ${styles.rank}`}>
           <div className={styles.rankHead}>
             <b>🏆 클랜 랭킹</b>
-            <div className={styles.tabs}>
-              <button className={period === "week" ? styles.on : ""} onClick={() => setPeriod("week")}>이번 주</button>
-              <button className={period === "all" ? styles.on : ""} onClick={() => setPeriod("all")}>전체</button>
-            </div>
+            <span className={rp.weekTag}>이번 주</span>
           </div>
           {!rank ? (
             <p className={styles.empty}>불러오는 중…</p>
           ) : rank.ranking.length === 0 ? (
             <p className={styles.empty}>{period === "week" ? "이번 주 기록이 아직 없어요. 1등을 차지해 보세요!" : "아직 기록이 없어요."}</p>
           ) : (
-            <ol className={styles.rankList}>
-              {rank.ranking.map((r, i) => (
-                <li key={r.userId} className={r.userId === user?.userId ? styles.mine : ""}>
-                  <span className={styles.pos}>{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
-                  <span className={styles.name}>{r.nickname}</span>
-                  <span className={styles.pts}>{r.score.toLocaleString()}</span>
-                </li>
-              ))}
-            </ol>
+            <>
+              <ol className={styles.rankList}>
+                {shownRank.map((r, i) => (
+                  <li key={r.userId} className={r.userId === user?.userId ? styles.mine : ""}>
+                    <span className={styles.pos}>{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
+                    <span className={styles.name}><ProfileName userId={r.userId} nickname={r.nickname} /></span>
+                    <span className={styles.pts}>{r.score.toLocaleString()}</span>
+                  </li>
+                ))}
+              </ol>
+              {rankMore}
+            </>
           )}
-          {rank?.me && !rank.ranking.some(r => r.userId === rank.me!.userId) && (
+          {rank?.me && !shownRank.some(r => r.userId === rank.me!.userId) && (
             <div className={styles.myRow}>
               <span className={styles.pos}>{rank.me.rank}</span>
-              <span className={styles.name}>{rank.me.nickname} (나)</span>
+              <span className={styles.name}><ProfileName userId={rank.me.userId} nickname={rank.me.nickname} suffix=" (나)" /></span>
               <span className={styles.pts}>{rank.me.score.toLocaleString()}</span>
             </div>
           )}
           {rank && rank.total > 0 && <p className={styles.rankFoot}>참가 {rank.total}명 · 1인 최고 기록 기준</p>}
+          <WeeklyRewardFooter game="aim" />
         </aside>
       </div>
     </div>

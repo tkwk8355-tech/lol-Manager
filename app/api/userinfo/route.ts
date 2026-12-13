@@ -329,7 +329,8 @@ export async function GET(req: NextRequest) {
     const sorted = [...map.values()].sort((a, b) =>
       a.nickname.localeCompare(b.nickname, "ko")
     );
-    if (auth.session.scrimOnly) {
+    // 내전 관람 계정 · 일반 클랜원은 내전 화면에 필요한 정보만 (운영진용 관리 정보는 빼고)
+    if (auth.session.scrimOnly || auth.session.role === "member") {
       return NextResponse.json({
         members: sorted.map((m: any) => ({
           id: m.id, nickname: m.nickname, displayName: m.displayName,

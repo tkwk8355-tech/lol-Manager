@@ -12,6 +12,9 @@
 import mysql from "mysql2/promise";
 import { soloTierToNewMemberMmr } from "./scrim";
 import { hashPassword } from "@/lib/auth";
+import { LIAR_WORDS } from "@/lib/liarShared";
+import { LIAR_EXTRA_TOPICS } from "@/lib/liarTopicSeed";
+import { CATALOG_MAP, ROOM_SIZE, availableCount, growRoomItems, isFurniture, type Placement } from "@/lib/roomShared";
 
 const globalForDb = globalThis as unknown as { _pool?: mysql.Pool };
 
@@ -329,6 +332,22 @@ async function createSchema(): Promise<void> {
   await pool.query(`ALTER TABLE point_logs ADD COLUMN IF NOT EXISTS party_count INT NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE point_logs ADD COLUMN IF NOT EXISTS ref_table VARCHAR(20) NULL`);
   await pool.query(`ALTER TABLE point_logs ADD COLUMN IF NOT EXISTS with_members VARCHAR(500) NULL`);
+  // 활동티어 조정 기록: 운영진이 활동 점수를 손으로 더하거나 뺀 내역 (lib/activityTier.ts 참고)
+  // 활동 점수 = point_logs 의 적립(플러스) 합계 중 활동 종류만 + 이 테이블의 조정 합계. 포인트를 써도 줄지 않는다.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS activity_adjust_logs (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      member_id   INT NOT NULL,
+      delta       INT NOT NULL,
+      comment     VARCHAR(255) NOT NULL,
+      given_by    INT NULL,
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_member (member_id),
+      CONSTRAINT fk_aal_member FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  // 활동 점수 합계를 빨리 구하려고 (member_id, type) 인덱스
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_pl_member_type ON point_logs (member_id, type)`);
   // 수습 동반 10점 중복 방지: 클랜원이 특정 수습에게 한 번만 보너스 지급
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rookie_bonus_log (
@@ -651,6 +670,177 @@ async function createSchema(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  // 미니게임 > 죽림고수 기록 (한 판마다 한 줄, 랭킹은 1인 최고 버틴 시간)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bamboo_records (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      user_id     INT NOT NULL,                  -- users.id
+      nickname    VARCHAR(100) NOT NULL,         -- 기록 당시 닉네임
+      time_ms     INT NOT NULL,                  -- 버틴 시간(ms)
+      ticks       INT NOT NULL,                  -- 버틴 틱 수 (1초 = 60틱, 서버가 다시 돌려서 확인한 값)
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_user_time (user_id, time_ms),
+      KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 길건너기 기록 (한 판마다 한 줄, 랭킹은 1인 최고 거리)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS crossy_records (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      user_id     INT NOT NULL,                  -- users.id
+      nickname    VARCHAR(100) NOT NULL,         -- 기록 당시 닉네임
+      score       INT NOT NULL,                  -- 가장 멀리 간 줄 수 (서버가 다시 돌려서 확인한 값)
+      ticks       INT NOT NULL,                  -- 걸린 틱 수 (1초 = 30틱)
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_user_score (user_id, score),
+      KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 수박게임 기록 (한 판마다 한 줄, 랭킹은 1인 최고 누적 점수)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS suika_records (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      user_id     INT NOT NULL,                  -- users.id
+      nickname    VARCHAR(100) NOT NULL,         -- 기록 당시 닉네임
+      score       INT NOT NULL,                  -- 합쳐서 얻은 누적 점수 (서버가 다시 돌려서 확인한 값)
+      ticks       INT NOT NULL,                  -- 걸린 틱 수 (1초 = 60틱)
+      drops       INT NOT NULL,                  -- 떨어뜨린 과일 수
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_user_score (user_id, score),
+      KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 블록블라스트 기록 (한 판마다 한 줄, 랭킹은 1인 최고 점수)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS blockblast_records (
+      id            INT AUTO_INCREMENT PRIMARY KEY,
+      user_id       INT NOT NULL,                  -- users.id
+      nickname      VARCHAR(100) NOT NULL,         -- 기록 당시 닉네임
+      score         INT NOT NULL,                  -- 점수 (서버가 놓기 기록을 다시 돌려서 확인한 값)
+      moves         INT NOT NULL,                  -- 놓은 블록 수
+      lines_cleared INT NOT NULL,                  -- 지운 줄 수
+      created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_user_score (user_id, score),
+      KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 경품뽑기 (20×20 = 400칸, 판마다 경품 자리는 만들 때 정해지고 화면에는 뽑힌 칸만 알려준다)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lottery_boards (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      status      VARCHAR(10) NOT NULL DEFAULT 'open',   -- open | closed (다 뽑혔거나 운영진이 새 판을 열면 closed)
+      created_by  INT NULL,                              -- users.id (첫 판은 NULL)
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      closed_at   DATETIME NULL,
+      KEY idx_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lottery_cells (
+      board_id    INT NOT NULL,
+      idx         SMALLINT NOT NULL,                     -- 0 ~ 399 (줄 * 20 + 칸)
+      prize       TINYINT NOT NULL DEFAULT 0,            -- 0 = 꽝, 1 ~ 5등
+      user_id     INT NULL,                              -- 뽑은 사람 (NULL = 아직 안 뽑힘)
+      nickname    VARCHAR(100) NULL,
+      drawn_at    DATETIME NULL,
+      PRIMARY KEY (board_id, idx),
+      CONSTRAINT fk_lottery_cell_board FOREIGN KEY (board_id) REFERENCES lottery_boards(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  // 당첨 기록 (꽝 제외). 1 · 2등은 운영진이 전달하면 done, 3~5등은 바로 지급돼서 done
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lottery_wins (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      board_id    INT NOT NULL,
+      idx         SMALLINT NOT NULL,
+      user_id     INT NOT NULL,
+      member_id   INT NULL,
+      nickname    VARCHAR(100) NOT NULL,
+      prize       TINYINT NOT NULL,
+      status      VARCHAR(10) NOT NULL DEFAULT 'pending', -- pending | done
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      done_at     DATETIME NULL,
+      done_by     INT NULL,
+      KEY idx_user (user_id),
+      KEY idx_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  // 가챠 쿠폰 보관함 (사용처는 나중에 만든다. used_at 이 NULL 이면 아직 안 쓴 쿠폰)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS gacha_coupons (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      user_id     INT NOT NULL,
+      member_id   INT NULL,
+      source      VARCHAR(30) NOT NULL,                  -- 어디서 받았는지 (lottery)
+      ref_id      INT NULL,                              -- lottery_wins.id
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      used_at     DATETIME NULL,
+      used_for    VARCHAR(100) NULL,
+      KEY idx_user_unused (user_id, used_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 틀린그림 찾기 기록 (한 판마다 한 줄, 랭킹은 1인 최단 시간)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS spot_records (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      user_id     INT NOT NULL,                  -- users.id
+      nickname    VARCHAR(100) NOT NULL,         -- 기록 당시 닉네임
+      time_ms     INT NOT NULL,                  -- 5판 다 찾은 시간 + 헛클릭 벌점
+      misses      INT NOT NULL,                  -- 헛클릭 수
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_user_time (user_id, time_ms),
+      KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 카드 짝 맞추기 기록 (한 판마다 한 줄, 랭킹은 1인 최단 시간)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS memory_records (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      user_id     INT NOT NULL,                  -- users.id
+      nickname    VARCHAR(100) NOT NULL,         -- 기록 당시 닉네임
+      time_ms     INT NOT NULL,                  -- 첫 카드 ~ 마지막 짝까지 걸린 시간 (서버가 잰 값)
+      flips       INT NOT NULL,                  -- 뒤집은 횟수
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_user_time (user_id, time_ms),
+      KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 사천성 1~8단계 기록 (한 판마다 한 줄, 랭킹은 1인 최단 시간)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sichuan_records (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      user_id     INT NOT NULL,                  -- users.id
+      nickname    VARCHAR(100) NOT NULL,         -- 기록 당시 닉네임
+      time_ms     INT NOT NULL,                  -- 1단계 시작 ~ 8단계 끝까지 걸린 시간
+      moves       INT NOT NULL,                  -- 없앤 짝 수 (서버가 다시 따라가 확인한 값)
+      shuffles    INT NOT NULL,                  -- 막혀서 자동으로 섞인 횟수
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_user_time (user_id, time_ms),
+      KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 지뢰찾기 중급 기록 (한 판마다 한 줄, 랭킹은 1인 최단 시간)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS minesweeper_records (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      user_id     INT NOT NULL,                  -- users.id
+      nickname    VARCHAR(100) NOT NULL,         -- 기록 당시 닉네임
+      time_ms     INT NOT NULL,                  -- 첫 클릭 ~ 마지막 칸을 열 때까지 (서버 시간과 맞춰 본 값)
+      clicks      INT NOT NULL,                  -- 칸 열기 요청 수
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_user_time (user_id, time_ms),
+      KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   // 방꾸미기 > 산 물건 (가구 · 벽지 · 바닥 · 프로필 테두리). 한 번 살 때마다 한 줄
   await pool.query(`
     CREATE TABLE IF NOT EXISTS user_items (
@@ -664,6 +854,74 @@ async function createSchema(): Promise<void> {
   `);
 
   // 방꾸미기 > 사용자별 방 배치 + 끼고 있는 프로필 테두리
+  // 미니게임 > 오목 대국 기록 (한 판마다 한 줄). 순위(승률)와 판돈 정산에 쓴다.
+  // status: playing(진행 중 · 판돈 보관 중) / done(끝남) / void(취소 · 판돈 돌려줌)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS omok_games (
+      id               INT AUTO_INCREMENT PRIMARY KEY,
+      black_user_id    INT NOT NULL,                  -- users.id
+      black_nickname   VARCHAR(100) NOT NULL,         -- 대국 당시 닉네임
+      black_member_id  INT NULL,                      -- 판돈을 뺀 members.id
+      white_user_id    INT NOT NULL,
+      white_nickname   VARCHAR(100) NOT NULL,
+      white_member_id  INT NULL,
+      bet              INT NOT NULL DEFAULT 0,        -- 한 사람이 건 포인트
+      status           VARCHAR(10) NOT NULL DEFAULT 'playing',
+      winner_color     TINYINT NULL,                  -- 1 흑 · 2 백 · NULL 무승부
+      end_reason       VARCHAR(10) NULL,              -- five | resign | timeout | left | full
+      move_count       INT NOT NULL DEFAULT 0,
+      server_token     VARCHAR(32) NOT NULL,          -- 대국을 연 서버 프로세스 (재시작 후 남은 판 정리용)
+      started_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      ended_at         DATETIME NULL,
+      KEY idx_black (black_user_id, status),
+      KEY idx_white (white_user_id, status),
+      KEY idx_status_ended (status, ended_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 장기 대국 기록 (한 판마다 한 줄). omok_games와 같은 방식 — 순위(승률)와 판돈 정산에 쓴다.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS janggi_games (
+      id               INT AUTO_INCREMENT PRIMARY KEY,
+      cho_user_id      INT NOT NULL,                  -- 초(먼저 두는 쪽) users.id
+      cho_nickname     VARCHAR(100) NOT NULL,
+      cho_member_id    INT NULL,                      -- 판돈을 뺀 members.id
+      han_user_id      INT NOT NULL,                  -- 한
+      han_nickname     VARCHAR(100) NOT NULL,
+      han_member_id    INT NULL,
+      bet              INT NOT NULL DEFAULT 0,        -- 한 사람이 건 포인트
+      status           VARCHAR(10) NOT NULL DEFAULT 'playing',
+      winner_side      TINYINT NULL,                  -- 1 초 · 2 한 · NULL 무승부
+      end_reason       VARCHAR(12) NULL,              -- checkmate | resign | timeout | left | stalemate | limit
+      move_count       INT NOT NULL DEFAULT 0,
+      cho_formation    VARCHAR(8) NULL,               -- 상차림 (마상마상 등)
+      han_formation    VARCHAR(8) NULL,
+      server_token     VARCHAR(32) NOT NULL,
+      started_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      ended_at         DATETIME NULL,
+      KEY idx_cho (cho_user_id, status),
+      KEY idx_han (han_user_id, status),
+      KEY idx_status_ended (status, ended_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 미니게임 > 주간 순위 보상 (게임 · 주 · 등수마다 한 줄). 같은 주를 두 번 주지 않게 UNIQUE. lib/weeklyReward.ts
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS minigame_weekly_rewards (
+      id            INT AUTO_INCREMENT PRIMARY KEY,
+      game          VARCHAR(20) NOT NULL,          -- aim | tetris | apple | bamboo | memory | sichuan | spot | crossy | suika | blockblast | minesweeper
+      week_start    DATE NOT NULL,                 -- 그 주 월요일
+      place         TINYINT NOT NULL,              -- 1 · 2 · 3등
+      user_id       INT NOT NULL,                  -- users.id
+      nickname      VARCHAR(100) NOT NULL,
+      member_id     INT NULL,                      -- 포인트를 받은 members.id (연결 안 됐으면 NULL · 0P)
+      points        INT NOT NULL DEFAULT 0,
+      record_value  INT NOT NULL,                  -- 그 주 최고 기록 (점수 또는 ms)
+      created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_game_week_place (game, week_start, place)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS user_rooms (
       user_id     INT NOT NULL PRIMARY KEY,      -- users.id
@@ -675,9 +933,216 @@ async function createSchema(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
   await pool.query(`ALTER TABLE user_rooms ADD COLUMN IF NOT EXISTS icon VARCHAR(40) NULL`); // 프로필 아이콘 key
+  await pool.query(`ALTER TABLE user_rooms ADD COLUMN IF NOT EXISTS size TINYINT NOT NULL DEFAULT ${ROOM_SIZE}`); // 방 한 변 칸 수 (방 넓히기)
+  await pool.query(`ALTER TABLE user_rooms ALTER COLUMN size SET DEFAULT ${ROOM_SIZE}`); // 2026-12-04 기본 8 → 10
+  await pool.query(`ALTER TABLE user_rooms ADD COLUMN IF NOT EXISTS extra_rooms TEXT NULL`); // 옆방 JSON [{wallpaper,flooring,items,size}] (방 2번부터)
+
+  // 라이어 게임 주제 · 제시어 (운영진이 라이어 게임 화면의 '주제 관리'에서 추가 · 수정)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS liar_topics (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      name        VARCHAR(30) NOT NULL,
+      sort_order  INT NOT NULL DEFAULT 0,
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_liar_topic_name (name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS liar_words (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      topic_id    INT NOT NULL,
+      word        VARCHAR(30) NOT NULL,
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_liar_word (topic_id, word),
+      CONSTRAINT fk_liar_word_topic FOREIGN KEY (topic_id) REFERENCES liar_topics(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 한 번만 돌리는 데이터 정리 기록 (이름이 있으면 이미 돌린 것)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_migrations (
+      name    VARCHAR(80) NOT NULL PRIMARY KEY,
+      ran_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  await giftTestPeriodItems(pool);
+  await roomBase10Refund(pool);
+  await lotteryCouponTriple(pool);
+  await seedLiarTopics(pool);
+  await seedLiarTopicsMore(pool);
 
   await seedDefaultAdmin(pool);
   await seedScrimRatings(pool);
+}
+
+// 방꾸미기 가구 규칙 바뀜 (한 번만): 가구는 누구나 종류마다 2개씩 가진 것으로 치고, 추가만 산다.
+// 지금 방에 놓여 있는 것 중 가진 것보다 많은 만큼 소유로 넣어 준다 (user_items에 price = 0, 포인트는 안 빠진다).
+// - 벽지 · 바닥 · 착용 중인 테두리 · 아이콘도 같은 방식으로 (테스트 기간에 무료로 쓰던 것)
+// - 예전 지급(room_test_period_gift_2026_11)이 이미 돌았다면 그때 준 가구 몫(price = 0 가구 줄)은 지우고 새 규칙으로 다시 계산한다.
+//   price = 0인 user_items는 이 지급으로만 생긴다 (상점 구매는 항상 1P 이상).
+// - app_migrations에 이름을 먼저 넣고 시작한다 → 서버가 여러 번 켜지거나 동시에 떠도 한 번만 지급된다.
+async function giftTestPeriodItems(pool: mysql.Pool): Promise<void> {
+  const NAME = "room_furniture_two_free_2026_11";
+  const OLD_NAME = "room_test_period_gift_2026_11";
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [ins] = await conn.query("INSERT IGNORE INTO app_migrations (name) VALUES (?)", [NAME]) as [any, unknown];
+    if (!ins.affectedRows) { await conn.rollback(); return; } // 이미 지급함
+
+    const [[old]] = await conn.query("SELECT COUNT(*) AS n FROM app_migrations WHERE name = ?", [OLD_NAME]) as [any[], unknown];
+    let removed = 0;
+    if (Number(old?.n ?? 0) > 0) {
+      const furnitureKeys = Object.values(CATALOG_MAP).filter(c => isFurniture(c.cat)).map(c => c.key);
+      const [del] = await conn.query("DELETE FROM user_items WHERE price = 0 AND item_key IN (?)", [furnitureKeys]) as [any, unknown];
+      removed = Number(del.affectedRows ?? 0);
+    } else {
+      await conn.query("INSERT IGNORE INTO app_migrations (name) VALUES (?)", [OLD_NAME]); // 예전 지급은 이제 돌 필요 없다
+    }
+
+    const [rooms] = await conn.query("SELECT user_id, wallpaper, flooring, items, extra_rooms, frame, icon FROM user_rooms") as [any[], unknown];
+    const [ownRows] = await conn.query("SELECT user_id, item_key, COUNT(*) AS n FROM user_items GROUP BY user_id, item_key") as [any[], unknown];
+    const owned = new Map<number, Record<string, number>>();
+    for (const r of ownRows) {
+      const o = owned.get(r.user_id) ?? {};
+      o[r.item_key] = Number(r.n);
+      owned.set(r.user_id, o);
+    }
+    const parse = (json: string | null): unknown[] => { try { const v = JSON.parse(json ?? "null"); return Array.isArray(v) ? v : []; } catch { return []; } };
+
+    let total = 0;
+    for (const r of rooms) {
+      // 놓여 있는 것 세기: 메인 방 + 옆방 가구, 벽지 · 바닥 (방마다), 끼고 있는 테두리 · 아이콘
+      const placed: Record<string, number> = {};
+      const once = new Set<string>();
+      const countItems = (items: unknown[]) => {
+        for (const p of items as Placement[]) if (p && CATALOG_MAP[p.k] && CATALOG_MAP[p.k].cat !== "door") placed[p.k] = (placed[p.k] ?? 0) + 1; // 문 · 출구 발판은 지급 대상 아님
+      };
+      countItems(parse(r.items));
+      for (const x of [r.wallpaper, r.flooring, r.frame, r.icon]) if (x && CATALOG_MAP[x]) once.add(x);
+      for (const extra of parse(r.extra_rooms) as { items?: unknown[]; wallpaper?: string; flooring?: string }[]) {
+        countItems(Array.isArray(extra?.items) ? extra.items : []);
+        for (const x of [extra?.wallpaper, extra?.flooring]) if (x && CATALOG_MAP[x]) once.add(x);
+      }
+      for (const k of once) placed[k] = Math.max(placed[k] ?? 0, 1);
+
+      const mine = owned.get(r.user_id) ?? {};
+      for (const [key, n] of Object.entries(placed)) {
+        const missing = n - availableCount(mine, key);
+        for (let i = 0; i < missing; i++) {
+          await conn.query("INSERT INTO user_items (user_id, item_key, price) VALUES (?, ?, 0)", [r.user_id, key]);
+          total++;
+        }
+      }
+    }
+    await conn.commit();
+    console.log(`[db] 방꾸미기 가구 지급: ${rooms.length}명 확인, ${total}개 지급${removed ? ` (예전 지급 ${removed}개 정리)` : ""}`);
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    console.error("[db] 방꾸미기 가구 지급 실패 (다음 실행 때 다시 시도)", err);
+  } finally {
+    conn.release();
+  }
+}
+
+// 방 기본 크기 8 × 8 → 10 × 10 (2026-12-04, 한 번만)
+// - 방 넓히기에 쓴 포인트를 전부 돌려준다: point_logs의 '[방꾸미기] … 넓히기 a×a → b×b' (type 'shop', 마이너스) 합계를 사람마다 더해 주고
+//   '[방꾸미기] 기본 방 10×10 변경 · 방 넓히기 N번 환불' 로 남긴다.
+// - 방 크기는 지금 크기와 10 중 큰 쪽 (넓혀 둔 11 · 12칸 방은 그대로). 10보다 작게 저장된 방(메인 · 옆방)은 10으로 바꾸고
+//   출구 발판은 새 앞쪽 끝 줄로 옮긴다 (안 옮기면 발판이 앞쪽 끝 줄이 아니라서 저장이 막힌다).
+// - app_migrations에 이름을 먼저 넣고 시작 → 서버가 여러 번 켜져도 한 번만 환불된다.
+async function roomBase10Refund(pool: mysql.Pool): Promise<void> {
+  const NAME = "room_base10_expand_refund_2026_12";
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [ins] = await conn.query("INSERT IGNORE INTO app_migrations (name) VALUES (?)", [NAME]) as [any, unknown];
+    if (!ins.affectedRows) { await conn.rollback(); return; } // 이미 함
+
+    // 1) 넓히기에 쓴 포인트 환불
+    const [spent] = await conn.query(
+      `SELECT member_id, -SUM(points) AS paid, COUNT(*) AS n FROM point_logs
+       WHERE type = 'shop' AND points < 0 AND comment LIKE '[방꾸미기]%넓히기 %×%'
+       GROUP BY member_id`
+    ) as [any[], unknown];
+    let refundPeople = 0, refundTotal = 0;
+    for (const s of spent) {
+      const paid = Number(s.paid);
+      if (!(paid > 0)) continue;
+      await conn.query("UPDATE members SET total_points = total_points + ? WHERE id = ?", [paid, s.member_id]);
+      await conn.query(
+        `INSERT INTO point_logs (member_id, points, type, games, comment, given_by) VALUES (?, ?, 'shop', 0, ?, NULL)`,
+        [s.member_id, paid, `[방꾸미기] 기본 방 10×10 변경 · 방 넓히기 ${Number(s.n)}번 환불`]
+      );
+      refundPeople++; refundTotal += paid;
+    }
+
+    // 2) 10칸보다 작게 저장된 방은 10칸으로 (출구 발판도 같이 옮긴다)
+    const parse = (json: string | null): unknown => { try { return JSON.parse(json ?? "null"); } catch { return null; } };
+    const [rows] = await conn.query("SELECT user_id, items, size, extra_rooms FROM user_rooms") as [any[], unknown];
+    let grown = 0;
+    for (const r of rows) {
+      const size = Number(r.size);
+      if (Number.isInteger(size) && size < ROOM_SIZE) {
+        const items = parse(r.items);
+        const next = Array.isArray(items) ? growRoomItems(items as Placement[], size, ROOM_SIZE) : items;
+        await conn.query("UPDATE user_rooms SET size = ?, items = ? WHERE user_id = ?",
+          [ROOM_SIZE, next === null ? r.items : JSON.stringify(next), r.user_id]);
+        grown++;
+      }
+      const extra = parse(r.extra_rooms);
+      if (Array.isArray(extra)) {
+        let changed = false;
+        const fixed = extra.map((room: any) => {
+          if (!room || typeof room !== "object") return room;
+          const s = Number(room.size);
+          const from = Number.isInteger(s) ? s : 8; // 크기가 없던 옛 옆방은 예전 기본 8칸
+          if (from >= ROOM_SIZE) return room;
+          changed = true;
+          return { ...room, size: ROOM_SIZE, items: Array.isArray(room.items) ? growRoomItems(room.items as Placement[], from, ROOM_SIZE) : room.items };
+        });
+        if (changed) { await conn.query("UPDATE user_rooms SET extra_rooms = ? WHERE user_id = ?", [JSON.stringify(fixed), r.user_id]); grown++; }
+      }
+    }
+    await conn.commit();
+    console.log(`[db] 방 기본 10×10: 넓히기 환불 ${refundPeople}명 · ${refundTotal}P, 방 크기 정리 ${grown}건`);
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    console.error("[db] 방 기본 10×10 환불 실패 (다음 실행 때 다시 시도)", err);
+  } finally {
+    conn.release();
+  }
+}
+
+// 경품뽑기에서 받은 가챠권 3배 (2026-12-04, 한 번만)
+// - 그때까지 경품뽑기(source 'lottery')로 받은 가챠권 장수 × 2 만큼 새 가챠권(source 'lottery_x3')을 더 넣어 준다 → 합계 3배.
+//   이미 쓴 것도 받은 장수에 센다. 앞으로 경품뽑기 5등은 그대로 1장.
+async function lotteryCouponTriple(pool: mysql.Pool): Promise<void> {
+  const NAME = "gacha_lottery_coupon_x3_2026_12";
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [ins] = await conn.query("INSERT IGNORE INTO app_migrations (name) VALUES (?)", [NAME]) as [any, unknown];
+    if (!ins.affectedRows) { await conn.rollback(); return; } // 이미 함
+    const [rows] = await conn.query(
+      "SELECT user_id, MAX(member_id) AS member_id, COUNT(*) AS n FROM gacha_coupons WHERE source = 'lottery' GROUP BY user_id"
+    ) as [any[], unknown];
+    let people = 0, total = 0;
+    for (const r of rows) {
+      const add = Number(r.n) * 2;
+      for (let i = 0; i < add; i++) {
+        await conn.query("INSERT INTO gacha_coupons (user_id, member_id, source) VALUES (?, ?, 'lottery_x3')", [r.user_id, r.member_id ?? null]);
+      }
+      people++; total += add;
+    }
+    await conn.commit();
+    console.log(`[db] 경품 가챠권 3배: ${people}명에게 ${total}장 추가`);
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    console.error("[db] 경품 가챠권 3배 실패 (다음 실행 때 다시 시도)", err);
+  } finally {
+    conn.release();
+  }
 }
 
 // 최초 실행 시 로그인할 계정이 하나도 없으면 기본 운영진 계정을 만들어 둔다.
@@ -697,6 +1162,68 @@ async function seedDefaultAdmin(pool: mysql.Pool): Promise<void> {
   console.log(
     `[db] 기본 운영진 계정이 생성되었습니다. (아이디: admin / 비밀번호: ${defaultPassword}) 로그인 후 비밀번호를 변경하세요.`
   );
+}
+
+// 라이어 게임 기본 주제 넣기 (한 번만): 예전에 코드에 있던 LIAR_WORDS 를 DB로 옮긴다.
+// 운영진이 주제를 다 지워도 다시 생기지 않도록 app_migrations 로 한 번만 돈다.
+async function seedLiarTopics(pool: mysql.Pool): Promise<void> {
+  const NAME = "liar_topics_seed_2026_12";
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [ins] = await conn.query("INSERT IGNORE INTO app_migrations (name) VALUES (?)", [NAME]) as [any, unknown];
+    if (!ins.affectedRows) { await conn.rollback(); return; } // 이미 함
+    let order = 0;
+    for (const [topic, words] of Object.entries(LIAR_WORDS)) {
+      order += 10;
+      await conn.query("INSERT IGNORE INTO liar_topics (name, sort_order) VALUES (?, ?)", [topic, order]);
+      const [[row]] = await conn.query("SELECT id FROM liar_topics WHERE name = ?", [topic]) as [any[], unknown];
+      if (!row) continue;
+      for (const w of words) await conn.query("INSERT IGNORE INTO liar_words (topic_id, word) VALUES (?, ?)", [row.id, w]);
+    }
+    await conn.commit();
+    console.log("[db] 라이어 게임 기본 주제를 DB에 넣었습니다.");
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+// 라이어 게임 주제 · 제시어 추가 (한 번만, 2026-12-07): lib/liarTopicSeed.ts
+// - 없는 주제는 맨 뒤에 새로 만들고, 있는 주제(이름이 같으면)에는 없는 제시어만 더한다.
+async function seedLiarTopicsMore(pool: mysql.Pool): Promise<void> {
+  const NAME = "liar_topics_more_2026_12_07";
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [ins] = await conn.query("INSERT IGNORE INTO app_migrations (name) VALUES (?)", [NAME]) as [any, unknown];
+    if (!ins.affectedRows) { await conn.rollback(); return; } // 이미 함
+    const [[mx]] = await conn.query("SELECT COALESCE(MAX(sort_order), 0) AS m FROM liar_topics") as [any[], unknown];
+    let order = Number(mx?.m ?? 0);
+    let added = 0;
+    for (const [topic, words] of Object.entries(LIAR_EXTRA_TOPICS)) {
+      const [[found]] = await conn.query("SELECT id FROM liar_topics WHERE name = ?", [topic]) as [any[], unknown];
+      let topicId = found?.id as number | undefined;
+      if (!topicId) {
+        order += 10;
+        const [res] = await conn.query("INSERT INTO liar_topics (name, sort_order) VALUES (?, ?)", [topic, order]) as [any, unknown];
+        topicId = res.insertId as number;
+      }
+      for (const w of words) {
+        const [r] = await conn.query("INSERT IGNORE INTO liar_words (topic_id, word) VALUES (?, ?)", [topicId, w]) as [any, unknown];
+        added += r.affectedRows ? 1 : 0;
+      }
+    }
+    await conn.commit();
+    console.log(`[db] 라이어 게임 주제 · 제시어 추가: 제시어 ${added}개`);
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
 }
 
 // 솔랭 티어 기반으로 scrim_ratings 초기값 세팅 (이미 있는 행은 건드리지 않음)

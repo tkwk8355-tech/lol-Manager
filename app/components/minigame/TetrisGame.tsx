@@ -9,7 +9,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../AuthProvider";
+import ProfileName from "../ProfileName";
 import ui from "./AimGame.module.css";
+import { WeeklyRewardFooter, useRankPreview } from "./RankPreview";
+import rp from "./RankPreview.module.css";
 import styles from "./TetrisGame.module.css";
 import {
   COLS, HIDDEN_ROWS, PIECE_COLORS, ROWS, SHAPES, VISIBLE_ROWS,
@@ -38,7 +41,68 @@ const SETTINGS_KEY = "tetris-handling-v1";
 const SOUND_KEY = "tetris-sound";
 const RESTART_HOLD_MS = 1000; // 게임 중 R을 이만큼 꾹 눌러야 재시작
 type Handling = { das: number; arr: number; sdf: number }; // sdf = 소프트드롭 한 칸당 ms (0 = 바로 바닥)
-const DEFAULT_HANDLING: Handling = { das: 133, arr: 10, sdf: 20 };
+// DAS가 짧으면 톡 누른 키가 조금만 길게 눌려도 반복이 시작돼 '한 번 눌렀는데 두 칸' 가는 일이 생긴다.
+// 133 → 170ms로 늘리고, 너무 짧게(80ms 미만) 못 하게 막는다.
+const DEFAULT_HANDLING: Handling = { das: 170, arr: 10, sdf: 20 };
+const MIN_DAS = 80;
+const OLD_DEFAULT_DAS = 133; // 예전 기본값을 그대로 쓰던 사람은 새 기본값으로 옮겨 준다
+const cleanHandling = (h: Handling): Handling => ({
+  das: Math.max(MIN_DAS, Math.min(500, Math.round(h.das) || 0)),
+  arr: Math.max(0, Math.min(500, Math.round(h.arr) || 0)),
+  sdf: Math.max(0, Math.min(500, Math.round(h.sdf) || 0)),
+});
+
+// ------------------------------ 키 설정 ------------------------------
+// 회전 방향(Z/X)은 사람마다 익숙한 쪽이 달라서 직접 바꿀 수 있게 한다. 동작마다 키 2개까지.
+// 이동(←→) · 소프트드롭(↓) · 하드드롭(Space) · 재시작(R) · 그만두기(Esc)는 고정.
+type KeyAction = "rotateLeft" | "rotateRight" | "hold";
+type KeySlots = [string | null, string | null];
+type KeyMap = Record<KeyAction, KeySlots>;
+const KEYS_KEY = "tetris-keys-v1";
+const KEY_ACTIONS: { id: KeyAction; label: string }[] = [
+  { id: "rotateLeft", label: "왼쪽 회전" },
+  { id: "rotateRight", label: "오른쪽 회전" },
+  { id: "hold", label: "홀드" },
+];
+/** 지금까지 쓰던 배치: Z 오른쪽(시계) · X/↑ 왼쪽(반시계) */
+const KEYS_SITE: KeyMap = { rotateLeft: ["KeyX", "ArrowUp"], rotateRight: ["KeyZ", null], hold: ["KeyC", null] };
+/** 다른 테트리스 게임들에서 흔한 배치: Z 왼쪽(반시계) · X/↑ 오른쪽(시계) */
+const KEYS_STANDARD: KeyMap = { rotateLeft: ["KeyZ", null], rotateRight: ["KeyX", "ArrowUp"], hold: ["KeyC", null] };
+const DEFAULT_KEYS = KEYS_SITE;
+const FIXED_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowDown", "Space", "KeyR", "Escape", "Tab", "Enter", "Backspace", "Delete", "MetaLeft", "MetaRight", "ContextMenu"]);
+const KEY_NAMES: Record<string, string> = {
+  ArrowUp: "↑", ShiftLeft: "왼쪽 Shift", ShiftRight: "오른쪽 Shift", ControlLeft: "왼쪽 Ctrl", ControlRight: "오른쪽 Ctrl",
+  AltLeft: "왼쪽 Alt", AltRight: "오른쪽 Alt", CapsLock: "Caps Lock", Slash: "/", Period: ".", Comma: ",", Semicolon: ";",
+  Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Minus: "-", Equal: "=", Backquote: "`",
+};
+const keyLabel = (code: string) => {
+  if (code.startsWith("Key")) return code.slice(3);
+  if (code.startsWith("Digit")) return code.slice(5);
+  if (code.startsWith("Numpad")) return `Num ${code.slice(6)}`;
+  return KEY_NAMES[code] ?? code;
+};
+const copyKeys = (m: KeyMap): KeyMap => ({
+  rotateLeft: [...m.rotateLeft], rotateRight: [...m.rotateRight], hold: [...m.hold],
+});
+/** 저장된 값을 믿지 않고 다시 다듬는다: 고정 키 · 중복 키는 뺀다 */
+const cleanKeys = (raw: unknown): KeyMap => {
+  if (!raw || typeof raw !== "object") return copyKeys(DEFAULT_KEYS);
+  const src = raw as Record<string, unknown>;
+  const used = new Set<string>();
+  const out = copyKeys(DEFAULT_KEYS);
+  for (const { id } of KEY_ACTIONS) {
+    const arr = Array.isArray(src[id]) ? (src[id] as unknown[]) : [];
+    out[id] = [0, 1].map(i => {
+      const c = arr[i];
+      if (typeof c !== "string" || FIXED_KEYS.has(c) || used.has(c)) return null;
+      used.add(c);
+      return c;
+    }) as KeySlots;
+  }
+  return out;
+};
+const actionOfKey = (m: KeyMap, code: string): KeyAction | null =>
+  KEY_ACTIONS.find(a => m[a.id].includes(code))?.id ?? null;
 
 type Phase = "ready" | "countdown" | "playing" | "result" | "over";
 type Fx =
@@ -158,11 +222,17 @@ export default function TetrisGame() {
   const [phase, setPhase] = useState<Phase>("ready");
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
-  const [period, setPeriod] = useState<"week" | "all">("week");
+  const [period] = useState<"week" | "all">("week"); // 기록 게임은 이번 주 순위만 (월요일 0시 초기화)
   const [rank, setRank] = useState<RankRes | null>(null);
+  const { shown: shownRank, more: rankMore } = useRankPreview(rank?.ranking ?? [], period);
   const [handling, setHandling] = useState<Handling>(DEFAULT_HANDLING);
   const [showSettings, setShowSettings] = useState(false);
   const [sound, setSound] = useState(true);
+  const [keys, setKeys] = useState<KeyMap>(() => copyKeys(DEFAULT_KEYS));
+  const [capture, setCapture] = useState<{ action: KeyAction; slot: 0 | 1 } | null>(null); // 새 키를 기다리는 칸
+  const [keyNote, setKeyNote] = useState("");
+  const keysRef = useRef<KeyMap>(DEFAULT_KEYS);
+  const captureRef = useRef<{ action: KeyAction; slot: 0 | 1 } | null>(null);
   const lastCountRef = useRef(0);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -182,8 +252,11 @@ export default function TetrisGame() {
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (raw) {
-        const s = { ...DEFAULT_HANDLING, ...JSON.parse(raw) } as Handling;
+        const saved = { ...DEFAULT_HANDLING, ...JSON.parse(raw) } as Handling;
+        if (saved.das === OLD_DEFAULT_DAS) saved.das = DEFAULT_HANDLING.das;
+        const s = cleanHandling(saved);
         setHandling(s); handlingRef.current = s;
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
       }
     } catch { /* 무시 */ }
   }, []);
@@ -202,9 +275,48 @@ export default function TetrisGame() {
     });
   };
 
+  // ---------- 키 설정 ----------
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(KEYS_KEY);
+      if (raw) { const k = cleanKeys(JSON.parse(raw)); setKeys(k); keysRef.current = k; }
+    } catch { /* 무시 */ }
+  }, []);
+  const saveKeys = (next: KeyMap) => {
+    keysRef.current = next;
+    try { localStorage.setItem(KEYS_KEY, JSON.stringify(next)); } catch { /* 무시 */ }
+  };
+  const applyKeys = (preset: KeyMap) => {
+    const next = copyKeys(preset);
+    saveKeys(next); setKeys(next);
+    captureRef.current = null; setCapture(null); setKeyNote("");
+  };
+  /** 칸에 키를 넣는다 (null = 비우기). 다른 동작에 이미 있던 같은 키는 그쪽에서 빠진다. */
+  const assignKey = (action: KeyAction, slot: 0 | 1, code: string | null) => {
+    const next = copyKeys(keysRef.current);
+    let movedFrom: KeyAction | null = null;
+    if (code) {
+      for (const { id } of KEY_ACTIONS) {
+        next[id] = next[id].map(c => {
+          if (c !== code) return c;
+          if (id !== action) movedFrom = id;
+          return null;
+        }) as KeySlots;
+      }
+    }
+    next[action][slot] = code;
+    saveKeys(next); setKeys(next);
+    const from = movedFrom ? KEY_ACTIONS.find(a => a.id === movedFrom)?.label : null;
+    setKeyNote(code && from ? `${keyLabel(code)} 키를 '${from}'에서 옮겼어요.` : "");
+  };
+  const startCapture = (action: KeyAction, slot: 0 | 1) => {
+    captureRef.current = { action, slot }; setCapture({ action, slot }); setKeyNote("");
+  };
+  const stopCapture = () => { captureRef.current = null; setCapture(null); };
+
   const updateHandling = (key: keyof Handling, value: number) => {
     setHandling(prev => {
-      const next = { ...prev, [key]: Math.max(0, Math.min(500, Math.round(value) || 0)) };
+      const next = { ...prev, [key]: Math.max(0, Math.min(500, Math.round(value) || 0)) }; // 칸을 다 지우고 새로 칠 수 있게 여기선 0까지 허용
       handlingRef.current = next;
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); } catch { /* 무시 */ }
       return next;
@@ -303,7 +415,8 @@ export default function TetrisGame() {
   // 매 프레임: 좌우 반복 이동(DAS/ARR) · 중력 · 락 딜레이
   const step = (g: Game, now: number) => {
     if (!g.active) return;
-    const { das, arr, sdf } = handlingRef.current;
+    const { arr, sdf } = handlingRef.current;
+    const das = Math.max(MIN_DAS, handlingRef.current.das); // 입력 중에 작은 값이 들어와도 게임에선 최소값
 
     if (g.dir !== 0 && now - g.dasStart >= das) {
       if (!g.charged) { g.charged = true; g.lastArr = g.dasStart + das - arr; }
@@ -358,6 +471,9 @@ export default function TetrisGame() {
   };
 
   const beginPlay = (now: number) => {
+    // 마우스로 누른 버튼에 포커스가 남아 있으면 스페이스 · 방향키가 그 버튼을 건드린다 → 포커스를 뺀다
+    const el = document.activeElement as HTMLElement | null;
+    if (el && el !== document.body && el.tagName !== "INPUT") el.blur();
     const g = gameRef.current;
     g.startAt = now;
     g.dir = g.right ? 1 : g.left ? -1 : 0;
@@ -393,11 +509,25 @@ export default function TetrisGame() {
       return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
     };
     const down = (e: KeyboardEvent) => {
+      // 키 설정 칸을 누른 뒤 들어온 키 → 그 칸에 넣는다 (게임 조작으로 쓰지 않음)
+      const cap = captureRef.current;
+      if (cap) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        if (e.code === "Escape") { stopCapture(); return; }
+        if (e.code === "Backspace" || e.code === "Delete") { assignKey(cap.action, cap.slot, null); stopCapture(); return; }
+        if (FIXED_KEYS.has(e.code)) { setKeyNote(`${keyLabel(e.code)} 키는 이동 · 드롭 · 재시작용이라 쓸 수 없어요.`); return; }
+        assignKey(cap.action, cap.slot, e.code);
+        stopCapture();
+        return;
+      }
       if (isTyping(e)) return;
       const ph = phaseRef.current;
       const g = gameRef.current;
       const now = performance.now();
-      if (GAME_KEYS.has(e.code) && ph !== "ready") e.preventDefault();
+      const action = actionOfKey(keysRef.current, e.code);
+      if ((GAME_KEYS.has(e.code) || action) && ph !== "ready") e.preventDefault();
 
       if (e.code === "KeyR") {
         e.preventDefault();
@@ -419,17 +549,23 @@ export default function TetrisGame() {
         return;
       }
       if (ph !== "playing" || e.repeat) return;
-      switch (e.code) {
-        case "ArrowDown": g.softDrop = true; g.lastGravity = now - handlingRef.current.sdf; break;
-        case "Space": hardDrop(g, now); break;
-        case "KeyX": rotate(g, 1, now); break; // 시계 방향
-        case "KeyZ": rotate(g, -1, now); break; // 반시계 방향
-        case "KeyC": holdPiece(g, now); break;
+      if (e.code === "ArrowDown") { g.softDrop = true; g.lastGravity = now - handlingRef.current.sdf; return; }
+      if (e.code === "Space") { hardDrop(g, now); return; }
+      // 회전 · 홀드는 키 설정에 따라
+      switch (action) {
+        case "rotateRight": rotate(g, 1, now); break; // 시계 방향
+        case "rotateLeft": rotate(g, -1, now); break; // 반시계 방향
+        case "hold": holdPiece(g, now); break;
       }
     };
     const up = (e: KeyboardEvent) => {
       const g = gameRef.current;
       const now = performance.now();
+      // 스페이스는 '뗄 때' 포커스된 버튼(시작 · 다시 하기 · 설정 · 소리)을 눌러 버린다.
+      // 그래서 하드드롭과 함께 판이 다시 시작되거나 설정이 열리곤 했다 → 게임 중엔 뗄 때도 막는다.
+      if (captureRef.current) e.preventDefault(); // 키 설정 중: 스페이스를 떼도 칸 버튼이 다시 눌리지 않게
+      // Alt 같은 키를 회전에 쓰면 뗄 때 브라우저 메뉴가 열릴 수 있어서 설정한 키도 함께 막는다.
+      if (!isTyping(e) && (GAME_KEYS.has(e.code) || actionOfKey(keysRef.current, e.code)) && phaseRef.current !== "ready") e.preventDefault();
       if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
         if (e.code === "ArrowLeft") g.left = false; else g.right = false;
         const nextDir = g.left ? -1 : g.right ? 1 : 0;
@@ -690,8 +826,9 @@ export default function TetrisGame() {
       {showSettings && (
         <div className={`ui-card ${styles.settings}`}>
           <label>
-            <span>DAS <small>꾹 누르고 반복 시작까지</small></span>
-            <input type="number" min={0} max={500} value={handling.das} onChange={e => updateHandling("das", Number(e.target.value))} />
+            <span>DAS <small>꾹 누르고 반복 시작까지 (한 번 눌렀는데 두 칸 가면 늘리세요 · 최소 {MIN_DAS})</small></span>
+            <input type="number" min={MIN_DAS} max={500} value={handling.das} onChange={e => updateHandling("das", Number(e.target.value))}
+              onBlur={() => { if (handling.das < MIN_DAS) updateHandling("das", MIN_DAS); }} />
             <em>ms</em>
           </label>
           <label>
@@ -705,6 +842,35 @@ export default function TetrisGame() {
             <em>ms</em>
           </label>
           <button className="btn-secondary" onClick={() => { updateHandling("das", DEFAULT_HANDLING.das); updateHandling("arr", DEFAULT_HANDLING.arr); updateHandling("sdf", DEFAULT_HANDLING.sdf); }}>기본값</button>
+
+          <div className={styles.keyBinds}>
+            <div className={styles.keyHead}>
+              <b>키 설정</b>
+              <small>칸을 누른 뒤 쓸 키를 누르세요 · Backspace 비우기 · Esc 취소</small>
+            </div>
+            {KEY_ACTIONS.map(a => (
+              <div key={a.id} className={styles.keyRow}>
+                <span>{a.label}</span>
+                {([0, 1] as const).map(slot => {
+                  const code = keys[a.id][slot];
+                  const on = capture?.action === a.id && capture.slot === slot;
+                  return (
+                    <button key={slot} type="button" className={`${styles.keySlot} ${on ? styles.capturing : ""} ${code ? "" : styles.emptySlot}`}
+                      onClick={() => startCapture(a.id, slot)}
+                      onBlur={() => { const c = captureRef.current; if (c && c.action === a.id && c.slot === slot) stopCapture(); }}>
+                      {on ? "키를 누르세요…" : code ? keyLabel(code) : "없음"}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            <div className={styles.keyPresets}>
+              <span>빠른 설정</span>
+              <button type="button" className="btn-secondary" onClick={() => applyKeys(KEYS_STANDARD)}>Z 왼쪽 · X 오른쪽</button>
+              <button type="button" className="btn-secondary" onClick={() => applyKeys(KEYS_SITE)}>Z 오른쪽 · X 왼쪽 (기본)</button>
+            </div>
+            {keyNote && <p className={styles.keyNote}>{keyNote}</p>}
+          </div>
         </div>
       )}
 
@@ -722,13 +888,18 @@ export default function TetrisGame() {
                     <span><kbd>←</kbd><kbd>→</kbd> 이동</span>
                     <span><kbd>↓</kbd> 소프트드롭</span>
                     <span><kbd>Space</kbd> 하드드롭</span>
-                    <span><kbd>Z</kbd> 왼쪽 회전</span>
-                    <span><kbd>X</kbd> 오른쪽 회전</span>
-                    <span><kbd>C</kbd> 홀드</span>
+                    {KEY_ACTIONS.map(a => {
+                      const codes = keys[a.id].filter((c): c is string => !!c);
+                      return (
+                        <span key={a.id}>
+                          {codes.length > 0 ? codes.map(c => <kbd key={c}>{keyLabel(c)}</kbd>) : <kbd>없음</kbd>} {a.label}
+                        </span>
+                      );
+                    })}
                     <span><kbd>R</kbd> 꾹(1초) 재시작</span>
                   </div>
                   <button className={`btn-primary ${ui.startBtn}`} onClick={start}>시작하기</button>
-                  <p className={styles.hint}>키보드가 필요해요 · 게임 중 <kbd>R</kbd>을 1초 누르면 다시 시작</p>
+                  <p className={styles.hint}>회전 키는 ⚙️ 조작 설정에서 바꿀 수 있어요 · 게임 중 <kbd>R</kbd>을 1초 누르면 다시 시작</p>
                 </div>
               </div>
             )}
@@ -749,21 +920,21 @@ export default function TetrisGame() {
                 <div className={ui.card}>
                   {result ? (
                     <>
-                      {result.isNewBest && <div className={ui.newBest}>🎉 개인 신기록!</div>}
-                      <div className={ui.scoreLabel}>40줄 기록</div>
-                      <div className={`${ui.score} ${styles.time}`}>{formatTime(result.timeMs)}</div>
-                      <div className={ui.stats}>
-                        <div><b>{result.pieces}</b><span>블록</span></div>
-                        <div><b>{pps}</b><span>PPS</span></div>
-                        <div><b>{formatTime(result.best)}</b><span>내 최고</span></div>
-                      </div>
-                      <div className={ui.meta}>{result.weekRank ? `이번 주 ${result.weekRank}위` : " "}</div>
-                      <button className={`btn-primary ${ui.startBtn}`} onClick={start}>다시 하기 (R)</button>
+                        {result.isNewBest && <div className={ui.newBest}>🎉 개인 신기록!</div>}
+                        <div className={ui.scoreLabel}>40줄 기록</div>
+                        <div className={`${ui.score} ${styles.time}`}>{formatTime(result.timeMs)}</div>
+                        <div className={ui.stats}>
+                          <div><b>{result.pieces}</b><span>블록</span></div>
+                          <div><b>{pps}</b><span>PPS</span></div>
+                          <div><b>{formatTime(result.best)}</b><span>내 최고</span></div>
+                        </div>
+                        <div className={ui.meta}>{result.weekRank ? `이번 주 ${result.weekRank}위` : " "}</div>
+                        <button className={`btn-primary ${ui.startBtn}`} onClick={start}>다시 하기 (R)</button>
                     </>
                   ) : error ? (
                     <>
-                      <p className={ui.errorText}>{error}</p>
-                      <button className={`btn-primary ${ui.startBtn}`} onClick={start}>다시 하기 (R)</button>
+                        <p className={ui.errorText}>{error}</p>
+                        <button className={`btn-primary ${ui.startBtn}`} onClick={start}>다시 하기 (R)</button>
                     </>
                   ) : (
                     <div className={ui.saving}>기록 저장 중…</div>
@@ -778,34 +949,35 @@ export default function TetrisGame() {
         <aside className={`ui-card ${ui.rank}`}>
           <div className={ui.rankHead}>
             <b>🏆 클랜 랭킹</b>
-            <div className={ui.tabs}>
-              <button className={period === "week" ? ui.on : ""} onClick={() => setPeriod("week")}>이번 주</button>
-              <button className={period === "all" ? ui.on : ""} onClick={() => setPeriod("all")}>전체</button>
-            </div>
+            <span className={rp.weekTag}>이번 주</span>
           </div>
           {!rank ? (
             <p className={ui.empty}>불러오는 중…</p>
           ) : rank.ranking.length === 0 ? (
             <p className={ui.empty}>{period === "week" ? "이번 주 기록이 아직 없어요. 1등을 차지해 보세요!" : "아직 기록이 없어요."}</p>
           ) : (
-            <ol className={ui.rankList}>
-              {rank.ranking.map((r, i) => (
-                <li key={r.userId} className={r.userId === user?.userId ? ui.mine : ""}>
-                  <span className={ui.pos}>{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
-                  <span className={ui.name}>{r.nickname}</span>
-                  <span className={ui.pts}>{formatTime(r.timeMs)}</span>
-                </li>
-              ))}
-            </ol>
+            <>
+              <ol className={ui.rankList}>
+                {shownRank.map((r, i) => (
+                  <li key={r.userId} className={r.userId === user?.userId ? ui.mine : ""}>
+                    <span className={ui.pos}>{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
+                    <span className={ui.name}><ProfileName userId={r.userId} nickname={r.nickname} /></span>
+                    <span className={ui.pts}>{formatTime(r.timeMs)}</span>
+                  </li>
+                ))}
+              </ol>
+              {rankMore}
+            </>
           )}
-          {rank?.me && !rank.ranking.some(r => r.userId === rank.me!.userId) && (
+          {rank?.me && !shownRank.some(r => r.userId === rank.me!.userId) && (
             <div className={ui.myRow}>
               <span className={ui.pos}>{rank.me.rank}</span>
-              <span className={ui.name}>{rank.me.nickname} (나)</span>
+              <span className={ui.name}><ProfileName userId={rank.me.userId} nickname={rank.me.nickname} suffix=" (나)" /></span>
               <span className={ui.pts}>{formatTime(rank.me.timeMs)}</span>
             </div>
           )}
           {rank && rank.total > 0 && <p className={ui.rankFoot}>참가 {rank.total}명 · 1인 최고 기록 기준</p>}
+          <WeeklyRewardFooter game="tetris" />
         </aside>
       </div>
     </div>

@@ -2,26 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../components/AuthProvider";
+import ActivityTierTab from "./ActivityTierTab";
+import { ACTIVITY_TIERS, activityTierOf, isActivityManualComment } from "@/lib/activityTier";
 
 interface MemberPoint {
   id: number;
   nickname: string;
   totalPoints: number;
-}
-
-const ACTIVITY_TIERS = [
-  { min: 3300, label: "C", color: "#d9a441" },
-  { min: 2800, label: "M", color: "#9d4dc3" },
-  { min: 2300, label: "D", color: "#4f7bd0" },
-  { min: 1800, label: "E", color: "#2f9e6b" },
-  { min: 1300, label: "P", color: "#3aa6a0" },
-  { min: 800,  label: "G", color: "#cf9b41" },
-  { min: 300,  label: "S", color: "#7e93a3" },
-  { min: 0,    label: "B", color: "#8c5230" },
-] as const;
-
-function activityTier(points: number) {
-  return ACTIVITY_TIERS.find((t) => points >= t.min) ?? null;
+  activityScore: number; // 활동티어 점수 (포인트를 써도 안 줄어듦, lib/activityTier.ts)
 }
 
 interface ShopItem {
@@ -52,12 +40,13 @@ export default function PointsPage() {
   const { user, isAdmin, loading: authLoading, openAuthModal } = useAuth();
   const [members, setMembers] = useState<MemberPoint[]>([]);
   const [loading, setLoading] = useState(true);
-  const [subTab, setSubTab] = useState<"rank" | "log" | "shop">("rank");
+  const [subTab, setSubTab] = useState<"rank" | "activity" | "log" | "shop">("rank");
 
   // 포인트 로그
   const [pointLogs, setPointLogs] = useState<any[]>([]);
   const [pointLoading, setPointLoading] = useState(false);
   const [pointLogSearch, setPointLogSearch] = useState("");
+  const [pointLogFilter, setPointLogFilter] = useState({ type: "", from: "", to: "" });
   const [pointPage, setPointPage] = useState(0);
   const [pointTotal, setPointTotal] = useState(0);
   const [pointForm, setPointForm] = useState({ memberId: "", points: "", comment: "" });
@@ -89,14 +78,14 @@ export default function PointsPage() {
   const [shopErr, setShopErr] = useState("");
   const [shopBusy, setShopBusy] = useState(false);
 
+  // 포인트 현황: 닉네임 · 포인트만 주는 API (일반 클랜원도 볼 수 있음, 탈퇴 · 블랙 제외)
   async function loadMembers() {
     try {
-      const res = await fetch("/api/userinfo");
+      const res = await fetch("/api/points?ranking=1");
       const json = await res.json();
       if (res.ok) {
         const sorted: MemberPoint[] = (json.members ?? [])
-          .filter((m: any) => m.status !== "withdraw" && m.status !== "black")
-          .map((m: any) => ({ id: m.id, nickname: m.nickname, totalPoints: m.totalPoints ?? 0 }))
+          .map((m: any) => ({ id: m.id, nickname: m.nickname, totalPoints: m.totalPoints ?? 0, activityScore: m.activityScore ?? 0 }))
           .sort((a: MemberPoint, b: MemberPoint) => b.totalPoints - a.totalPoints);
         setMembers(sorted);
       }
@@ -104,11 +93,14 @@ export default function PointsPage() {
     finally { setLoading(false); }
   }
 
-  async function loadPointLogs(page = 0, search = pointLogSearch) {
+  async function loadPointLogs(page = 0, search = pointLogSearch, filter = pointLogFilter) {
     setPointLoading(true);
     try {
       const params = new URLSearchParams({ offset: String(page * 50) });
       if (search.trim()) params.set("search", search.trim());
+      if (filter.type) params.set("type", filter.type);
+      if (filter.from) params.set("from", filter.from);
+      if (filter.to) params.set("to", filter.to);
       const res = await fetch(`/api/points?${params}`);
       const json = await res.json();
       if (res.ok) { setPointLogs(json.logs); setPointTotal(json.total ?? 0); }
@@ -246,6 +238,11 @@ export default function PointsPage() {
     solo: { label: "솔로랭크", cls: "gold" }, flex: { label: "자유랭크", cls: "orange" }, normal: { label: "일반", cls: "green" },
     scrim: { label: "내전", cls: "purple" }, aram: { label: "칼바람", cls: "cyan" }, manual: { label: "수동", cls: "blue" },
     shop: { label: "상점", cls: "red" }, birthday: { label: "생일보너스", cls: "pink" }, rookie_session: { label: "수습", cls: "green" },
+    lottery: { label: "경품뽑기", cls: "red" },
+    omok: { label: "오목", cls: "orange" },
+    janggi: { label: "장기", cls: "green" },
+    gostop: { label: "고스톱", cls: "red" },
+    minigame: { label: "미니게임 보상", cls: "gold" },
   };
   const rankList = members.map((m, i) => ({ ...m, rank: i + 1 })).filter((m) => !rankSearch.trim() || m.nickname.toLowerCase().includes(rankSearch.trim().toLowerCase()));
   const pageCount = Math.ceil(pointTotal / 50);
@@ -255,14 +252,18 @@ export default function PointsPage() {
       <div className="ui-page-head">
         <div>
           <h2>포인트</h2>
-          <p>활동 포인트 현황 · 적립 내역 · 포인트 상점</p>
+          <p>{isAdmin ? "활동 포인트 현황 · 활동티어 · 적립 내역 · 포인트 상점" : "클랜원 활동 포인트 현황 · 활동티어"}</p>
         </div>
       </div>
+      {/* 일반 클랜원은 '포인트 현황' · '활동티어'만 (적립 로그 · 상점 관리는 운영진만) */}
       <div className="ui-tabs">
         <button className={subTab === "rank" ? "on" : ""} onClick={() => setSubTab("rank")}>포인트 현황</button>
-        <button className={subTab === "log" ? "on" : ""} onClick={() => setSubTab("log")}>적립 / 로그</button>
-        <button className={subTab === "shop" ? "on" : ""} onClick={() => setSubTab("shop")}>포인트 상점</button>
+        <button className={subTab === "activity" ? "on" : ""} onClick={() => setSubTab("activity")}>활동티어</button>
+        {isAdmin && <button className={subTab === "log" ? "on" : ""} onClick={() => setSubTab("log")}>적립 / 로그</button>}
+        {isAdmin && <button className={subTab === "shop" ? "on" : ""} onClick={() => setSubTab("shop")}>포인트 상점</button>}
       </div>
+
+      {subTab === "activity" && <ActivityTierTab isAdmin={isAdmin} />}
 
       {/* 상점 구매 모달 */}
       {shopModal && (
@@ -299,17 +300,17 @@ export default function PointsPage() {
             <div className="po-toolbar">
               <input className="ui-input" placeholder="클랜원 검색" value={rankSearch} onChange={(e) => setRankSearch(e.target.value)} />
               <span className="po-legend">
-                활동 등급 {ACTIVITY_TIERS.slice().reverse().map((t) => <span key={t.label} style={{ color: t.color }}>{t.label}</span>)}
+                활동티어 {ACTIVITY_TIERS.slice().reverse().map((t) => <span key={t.label} style={{ color: t.color }}>{t.label}</span>)}
               </span>
             </div>
             <div className="po-grid">
               {rankList.map((m) => {
-                const at = activityTier(m.totalPoints);
+                const at = activityTierOf(m.activityScore);
                 return (
                   <div key={m.id} className="po-row">
                     <span className={`rk ${m.rank <= 3 ? "top n" + m.rank : ""}`}>{m.rank}</span>
                     <span className="nm">{m.nickname}</span>
-                    {at && <span className="po-tier" style={{ color: at.color, background: `${at.color}22` }}>{at.label}</span>}
+                    <span className="po-tier" title={`활동티어 ${at.name} · 활동 점수 ${m.activityScore.toLocaleString()}`} style={{ color: at.color, background: `${at.color}22` }}>{at.label}</span>
                     <span className={`pt ${m.totalPoints > 0 ? "" : "zero"}`}>{m.totalPoints.toLocaleString()}P</span>
                   </div>
                 );
@@ -321,7 +322,7 @@ export default function PointsPage() {
       )}
 
       {/* 적립 / 로그 */}
-      {subTab === "log" && (
+      {isAdmin && subTab === "log" && (
         <div className="po-stack">
           <div className="ui-card ui-card-pad">
             <h3 className="ui-section-title">포인트 수동 지급</h3>
@@ -368,15 +369,45 @@ export default function PointsPage() {
               </label>
               <button type="submit" className="btn-primary">지급</button>
             </form>
+            {/* 사유에 '외전'이 들어간 수동 지급은 활동티어에도 들어간다 (생일 보너스는 자동 지급이라 따로 들어감, lib/activityTier.ts) */}
+            <div className="po-activity-hint" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 8, fontSize: 12.5, color: "var(--muted)" }}>
+              {["외전"].map((k) => (
+                <button key={k} type="button" className="btn-secondary" style={{ height: 26, padding: "0 10px", fontSize: 12 }}
+                  onClick={() => { setPointForm((p) => ({ ...p, comment: p.comment.includes(k) ? p.comment : `${k} ${p.comment}`.trim() })); pointCommentRef.current?.focus(); }}>
+                  {k}
+                </button>
+              ))}
+              <span>
+                {isActivityManualComment(pointForm.comment)
+                  ? "✓ 이 지급은 활동티어에도 들어가요."
+                  : "사유에 '외전'이 들어가면 활동티어에도 들어가요. 그 밖의 수동 지급은 포인트만 늘어요."}
+              </span>
+            </div>
             {pointMsg && <div className={`po-msg ${pointMsg.includes("완료") ? "ok" : "bad"}`}>{pointMsg}</div>}
           </div>
 
           <div className="ui-card ui-card-pad">
             <div className="po-log-head">
               <h3 className="ui-section-title" style={{ margin: 0 }}>포인트 전체 로그 <span className="sub">{pointTotal.toLocaleString()}건</span></h3>
-              <input className="ui-input" placeholder="클랜원 이름 검색"
-                value={pointLogSearch}
-                onChange={(e) => { setPointLogSearch(e.target.value); setPointPage(0); loadPointLogs(0, e.target.value); }} />
+              <div className="po-log-filters">
+                <input className="ui-input" placeholder="클랜원 이름 검색"
+                  value={pointLogSearch}
+                  onChange={(e) => { setPointLogSearch(e.target.value); setPointPage(0); loadPointLogs(0, e.target.value); }} />
+                <select className="ui-select" value={pointLogFilter.type}
+                  onChange={(e) => { const f = { ...pointLogFilter, type: e.target.value }; setPointLogFilter(f); setPointPage(0); loadPointLogs(0, pointLogSearch, f); }}>
+                  <option value="">전체 타입</option>
+                  {Object.entries(LOG_TYPE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                </select>
+                <input type="date" className="ui-input po-date" value={pointLogFilter.from} max={pointLogFilter.to || undefined}
+                  onChange={(e) => { const f = { ...pointLogFilter, from: e.target.value }; setPointLogFilter(f); setPointPage(0); loadPointLogs(0, pointLogSearch, f); }} />
+                <span className="muted">~</span>
+                <input type="date" className="ui-input po-date" value={pointLogFilter.to} min={pointLogFilter.from || undefined}
+                  onChange={(e) => { const f = { ...pointLogFilter, to: e.target.value }; setPointLogFilter(f); setPointPage(0); loadPointLogs(0, pointLogSearch, f); }} />
+                {(pointLogSearch || pointLogFilter.type || pointLogFilter.from || pointLogFilter.to) && (
+                  <button type="button" className="btn-secondary"
+                    onClick={() => { const f = { type: "", from: "", to: "" }; setPointLogSearch(""); setPointLogFilter(f); setPointPage(0); loadPointLogs(0, "", f); }}>초기화</button>
+                )}
+              </div>
             </div>
             <div className="ui-table-wrap po-log" style={{ position: "relative" }}>
               {pointLoading && <div className="po-loading">불러오는 중...</div>}
@@ -421,7 +452,7 @@ export default function PointsPage() {
       )}
 
       {/* 포인트 상점 */}
-      {subTab === "shop" && (
+      {isAdmin && subTab === "shop" && (
         <div className="ui-card ui-card-pad">
           <div className="po-log-head">
             <h3 className="ui-section-title" style={{ margin: 0 }}>포인트 상점 <span className="sub">{shopItems.length}개 상품</span></h3>

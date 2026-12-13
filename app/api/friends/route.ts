@@ -75,9 +75,12 @@ export async function POST(req: NextRequest) {
     if (existing.length > 0)
       return NextResponse.json({ error: "이미 지인 관계입니다." }, { status: 400 });
 
-    // memberId 기준 직접 등록한 지인 수만 체크
+    // memberId 기준 직접 등록한 지인 수만 체크 (탈퇴·블랙된 지인은 화면과 같게 제외)
     const [countRows] = await pool.query(
-      `SELECT COUNT(*) AS c FROM member_friends WHERE member_id = ?`,
+      `SELECT COUNT(*) AS c
+       FROM member_friends f
+       JOIN members m ON m.id = f.friend_id
+       WHERE f.member_id = ? AND m.status NOT IN ('withdraw', 'black')`,
       [memberId]
     ) as [any[], any];
     if (countRows[0].c >= MAX_FRIENDS)

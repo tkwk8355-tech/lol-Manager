@@ -72,7 +72,7 @@ export async function PUT(req: NextRequest) {
       await pool.query("UPDATE users SET show_roster = ? WHERE id = ?", [showRoster ? 1 : 0, Number(userId)]);
       return NextResponse.json({ ok: true });
     }
-    if (!userId || !["admin", "subadmin", "member", "captain", "scrim"].includes(role)) {
+    if (!userId || !["admin", "subadmin", "member", "captain", "scrim", "away"].includes(role)) {
       return NextResponse.json({ error: "userId, role 필수" }, { status: 400 });
     }
     if (userId === auth.session.userId) {
@@ -80,6 +80,14 @@ export async function PUT(req: NextRequest) {
     }
     await ensureSchema();
     const pool = getPool();
+    // 외출로 바꿀 때 마지막 운영진이면 막는다 (운영진이 아무도 로그인 못 하게 되지 않도록)
+    if (role === "away") {
+      const [cur] = await pool.query("SELECT role FROM users WHERE id = ?", [Number(userId)]) as [any[], any];
+      if (cur[0]?.role === "admin") {
+        const [adminRows] = await pool.query("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'") as [any[], any];
+        if (adminRows[0].c <= 1) return NextResponse.json({ error: "마지막 운영진 계정은 외출로 바꿀 수 없습니다." }, { status: 400 });
+      }
+    }
     if (role === "scrim") {
       await pool.query("UPDATE users SET role = 'member', scrim_only = 1 WHERE id = ?", [Number(userId)]); invalidateUserState(Number(userId));
     } else {

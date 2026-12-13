@@ -2,17 +2,36 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool, ensureSchema } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { givePoints } from "@/lib/points";
+import { listActivity } from "@/lib/activityScore";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/points?memberId=1  — 특정 클랜원 포인트 로그
+// GET /api/points?ranking=1    — 포인트 현황 (닉네임 · 포인트만, 로그인한 클랜원 누구나)
+// GET /api/points?memberId=1  — 특정 클랜원 포인트 로그 (운영진만)
 // GET /api/points              — 전체 로그 (운영진만)
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (!auth.ok) return auth.response;
   await ensureSchema();
   const pool = getPool();
-  const memberId = new URL(req.url).searchParams.get("memberId");
+  const sp0 = new URL(req.url).searchParams;
+  const isStaff = auth.session.role === "admin" || auth.session.role === "subadmin";
+
+  // 포인트 현황: 일반 클랜원도 볼 수 있게 닉네임(본계정) · 포인트만 준다. 탈퇴 · 블랙은 뺀다.
+  if (sp0.get("ranking")) {
+    if (auth.session.role === "captain") return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+    // 활동티어 점수도 같이 준다 (포인트 앞 티어 배지는 이제 활동 점수 기준 — 포인트를 써도 안 내려감)
+    const rows = await listActivity(pool);
+    return NextResponse.json({
+      members: rows
+        .sort((a, b) => b.totalPoints - a.totalPoints || a.id - b.id)
+        .map(r => ({ id: r.id, nickname: r.nickname, totalPoints: r.totalPoints, activityScore: r.score })),
+    });
+  }
+
+  // 여기부터는 적립 로그: 운영진만
+  if (!isStaff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+  const memberId = sp0.get("memberId");
 
   if (memberId) {
     const [logs] = await pool.query(
@@ -32,15 +51,33 @@ export async function GET(req: NextRequest) {
   }
 
   // 전체 로그 (운영진만)
-  if (auth.session.role !== "admin" && auth.session.role !== "subadmin") return NextResponse.json({ error: "권한 없음" }, { status: 403 });
-  const sp = new URL(req.url).searchParams;
+  const sp = sp0;
   const offset = Math.max(0, Number(sp.get("offset") ?? 0));
+  // 필터: search(클랜원 이름 일부), type(로그 타입), from/to(YYYY-MM-DD, 화면에 보이는 시간 기준 날짜)
   const search = (sp.get("search") ?? "").trim();
-  const baseWhere = `(pl.points != 0 OR pl.type IN ('rookie_session', 'flex', 'solo', 'normal', 'aram'))`;
-  const whereClause = search
-    ? `WHERE ${baseWhere} AND (SELECT a.game_name FROM accounts a WHERE a.member_id = pl.member_id AND a.is_main = 1 LIMIT 1) LIKE ?`
-    : `WHERE ${baseWhere}`;
-  const searchParam = search ? [`%${search}%`] : [];
+  const type = (sp.get("type") ?? "").trim();
+  const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const from = (sp.get("from") ?? "").trim();
+  const to = (sp.get("to") ?? "").trim();
+  const conds = [`(pl.points != 0 OR pl.type IN ('rookie_session', 'flex', 'solo', 'normal', 'aram'))`];
+  const searchParam: (string | number)[] = [];
+  if (search) {
+    conds.push(`(SELECT a.game_name FROM accounts a WHERE a.member_id = pl.member_id AND a.is_main = 1 LIMIT 1) LIKE ?`);
+    searchParam.push(`%${search}%`);
+  }
+  if (type && /^[a-z_]{1,20}$/.test(type)) {
+    conds.push(`pl.type = ?`);
+    searchParam.push(type);
+  }
+  if (isDate(from)) {
+    conds.push(`pl.created_at >= ?`);
+    searchParam.push(`${from} 00:00:00`);
+  }
+  if (isDate(to)) {
+    conds.push(`pl.created_at < DATE_ADD(?, INTERVAL 1 DAY)`);
+    searchParam.push(to);
+  }
+  const whereClause = `WHERE ${conds.join(" AND ")}`;
   const [totalRows] = await pool.query(
     `SELECT COUNT(*) AS cnt FROM point_logs pl ${whereClause}`,
     searchParam

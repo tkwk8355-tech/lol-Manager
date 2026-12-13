@@ -93,6 +93,8 @@ export async function PUT(req: NextRequest) {
     const pool = getPool();
 
     // 수습 → 클랜원 전환 시 promoted_at 기록
+    // 수습은 달성일이 없으므로, 전환일을 첫 달성일(last_achieved_at)로 같이 넣는다.
+    // (비워 두면 판수미달 목록에서 빠지고, 수습 때 판수까지 첫 달성에 섞여 계산됨)
     const [prevRows] = await pool.query(`SELECT position FROM members WHERE id = ?`, [Number(id)]) as [any[], any];
     const wasRookie = prevRows[0]?.position === '수습';
     const isPromoting = wasRookie && (position === '클랜원' || position === '부운영진' || position === '운영진');
@@ -101,7 +103,7 @@ export async function PUT(req: NextRequest) {
 
     await pool.query(
       `UPDATE members SET birth_year=?, birth_date=?, gender=?, main_line=?, sub_line=?,
-       position=?, status=?, status_note=?${isPromoting ? ', promoted_at=NOW()' : ''}${isWithdrawing ? ', withdrew_at=CURDATE()' : ''} WHERE id=?`,
+       position=?, status=?, status_note=?${isPromoting ? ', promoted_at=NOW(), last_achieved_at=CURDATE()' : ''}${isWithdrawing ? ', withdrew_at=CURDATE()' : ''} WHERE id=?`,
       [birthYear || null, birthDate || null, gender || null, mainLine || null, subLine || null,
        position || "클랜원", status || "active", statusNote || null, Number(id)]
     );

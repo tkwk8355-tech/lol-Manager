@@ -22,6 +22,7 @@ const ROLE_LABEL: Record<string, string> = { admin: "운영진", subadmin: "부�
 type RoomRes = {
   owner: { userId: number; nickname: string; role: string; frame: string; icon?: string };
   room: RoomData;
+  rooms?: RoomData[]; // 메인 + 옆방 (문을 눌러 이동)
   points?: number | null;
 };
 
@@ -69,7 +70,7 @@ export default function ProfileModal({ userId, onClose }: { userId?: number; onC
         </div>
 
         <div className={styles.roomBox}>
-          {data ? <RoomView room={data.room} /> : <div className={styles.roomEmpty}>{error || "방을 불러오는 중…"}</div>}
+          {data ? <RoomView room={data.room} rooms={data.rooms} /> : <div className={styles.roomEmpty}>{error || "방을 불러오는 중…"}</div>}
           <span className={styles.roomLabel}>🏠 {owner?.nickname ?? ""}님의 방</span>
         </div>
 

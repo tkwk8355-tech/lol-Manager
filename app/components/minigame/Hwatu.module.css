@@ -1,0 +1,34 @@
+/* 화투 카드 공용 (고스톱 · 섯다) — 폭은 부모의 --cw */
+
+.card {
+  position: relative; display: inline-block; flex: none;
+  width: var(--cw, 56px); aspect-ratio: 180 / 277; padding: 0; border: none;
+  border-radius: calc(var(--cw, 56px) * 0.09); overflow: hidden; background: #c8281e;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 2px 5px rgba(0, 0, 0, 0.45);
+  transition: transform .16s cubic-bezier(.3, .7, .3, 1), box-shadow .16s, opacity .16s, filter .16s;
+  vertical-align: top; line-height: 0;
+}
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+
+/* 뒷면: 짙은 빨강 + 잔무늬 + 가운데 동그라미 */
+.back {
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 17%, rgba(255, 220, 160, 0.55) 17.5% 20%, transparent 20.5%),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.16) 0 3px, transparent 3px 6px),
+    linear-gradient(160deg, #b3261c, #6e100b);
+  box-shadow: inset 0 0 0 2px #5a0c08, inset 0 0 0 3px rgba(255, 210, 150, 0.35), 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+
+.btn { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font: inherit; }
+.btn:disabled { cursor: default; }
+.btn:not(:disabled):hover { transform: translateY(-6px); box-shadow: 0 8px 16px rgba(0, 0, 0, 0.5); }
+.btn:not(:disabled):active { transform: translateY(-2px) scale(0.96); }
+.btn:focus-visible { outline: 2px solid #ffd166; outline-offset: 2px; }
+
+.glow { box-shadow: 0 0 0 2px #ffd166, 0 0 14px rgba(255, 209, 102, 0.75), 0 2px 5px rgba(0, 0, 0, 0.45); }
+.dim { filter: brightness(0.55) saturate(0.7); }
+.lift { transform: translateY(-8px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+}

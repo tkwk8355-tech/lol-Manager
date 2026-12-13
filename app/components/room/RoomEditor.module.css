@@ -14,7 +14,7 @@
   background: radial-gradient(circle at 50% 40%, #34405a, #1a2030 75%);
   border: 1px solid var(--border); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3);
 }
-.canvas { width: 100%; height: auto; display: block; aspect-ratio: 592 / 422; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.canvas { width: 100%; height: auto; display: block; aspect-ratio: 720 / 486; /* = roomRender ROOM_W / ROOM_H (기본 10칸) */ touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
 .hint { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
 
 .toolbar {
@@ -87,7 +87,28 @@
   .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); overflow: visible; }
 }
 @media (max-width: 600px) {
-  .headRight { width: 100%; }
+  .headRight { width: 100%; flex-wrap: wrap; }
   .headRight .points { margin-right: auto; }
   .toolbar b { display: none; }
 }
+
+/* 방 넓히기 */
+.expandBar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-top: 10px; padding: 8px 10px 8px 14px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--border); font-size: 14px;
+}
+.expandBar b { font-variant-numeric: tabular-nums; }
+.expandBar button { height: 34px; padding: 0 14px; font-weight: 700; }
+.expandMax { color: var(--muted); font-size: 13px; font-weight: 700; }
+
+/* 방 탭 (메인 방 · 옆방) + 옆방 추가 */
+.roomTabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.roomTabs button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border, rgba(0, 0, 0, 0.12)); background: var(--card, #fff); color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.roomTabs button small { opacity: 0.6; font-weight: 500; margin-left: 2px; }
+.roomTabs button.roomTabOn { border-color: #3d8bff; background: rgba(61, 139, 255, 0.12); color: #3d8bff; }
+.roomTabs button.roomTabAdd { border-style: dashed; }
+.roomTabs button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* 방을 옮길 때 잠깐 어두워진다 */
+.canvas { transition: opacity 0.16s ease; }
+.canvasFade { opacity: 0.15; }

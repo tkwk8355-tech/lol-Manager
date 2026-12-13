@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, isAdminRole } from "@/lib/auth";
 import { getPool, ensureSchema } from "@/lib/db";
 import { tierBaseScore, winRateAdjust, mmrToScrimTier, SCRIM_TIER_KO } from "@/lib/scrim";
 
@@ -157,7 +157,21 @@ export async function GET(req: NextRequest) {
     });
 
     players.sort((a, b) => b.games - a.games || a.nickname.localeCompare(b.nickname));
-    return NextResponse.json({ players });
+
+    // MMR 순위 (1 = 가장 높음). 순위표 · 정렬은 이 값으로 해서, 점수 숫자 없이도 순서는 맞게 나온다.
+    const rankOrder = players
+      .filter((p) => p.scrimMmr !== null)
+      .sort((a, b) => b.scrimMmr! - a.scrimMmr! || a.nickname.localeCompare(b.nickname, "ko"));
+    const mmrRankMap = new Map(rankOrder.map((p, i) => [p.memberId, i + 1]));
+
+    // 운영진이 아니면(내전 관람 · 일반 클랜원) 점수 숫자는 아예 보내지 않는다 (화면에서만 숨기면 개발자 도구로 보임)
+    const isAdmin = !auth.session.scrimOnly && isAdminRole(auth.session.role);
+    const result = players.map((p) => ({
+      ...p,
+      mmrRank: mmrRankMap.get(p.memberId) ?? null,
+      ...(isAdmin ? {} : { scrimMmr: null, scrimScore: 0 }),
+    }));
+    return NextResponse.json({ players: result });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "내전 통계 조회 실패" }, { status: 500 });

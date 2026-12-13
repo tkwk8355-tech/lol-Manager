@@ -43,6 +43,7 @@ interface Player {
   champStats: ChampStat[];
   kills: number; deaths: number; assists: number; games: number; wins: number; kda: string | null; winRate: number | null;
   mvpCount: number; scrimScore: number; scrimMmr: number | null; scrimTier: string | null;
+  mmrRank: number | null; // MMR 순위 (1 = 최고). 운영진이 아니면 scrimMmr 은 null 이라 순서는 이걸로
   dpm: number | null; cspm: number | null; timedGames: number; // 분당 딜량 / 분당 CS (경기 시간이 있는 경기 기준)
 }
 interface Member { id: number; nickname: string; subLine?: string | null; mainLine?: string | null; }
@@ -638,15 +639,18 @@ function BalanceModal({ members, onClose, onSynced, isAdmin, showTeamSum }: { me
       if (valid.length === 0) { setErr(json?.error || "팀 생성 실패"); return; }
       if (!keepSaved) setSavedResult(null);
       // 저장된 결과와 팀 구성이 동일한 중복 제거
-      const savedIds = keepSaved && savedResult
-        ? new Set([...savedResult.team1, ...savedResult.team2].map((p) => p.id))
-        : null;
-      const deduped = savedIds
-        ? valid.filter((j) => {
-            const ids = new Set([...j.team1, ...j.team2].map((p: { id: number }) => p.id));
-            return ![...savedIds].every((id) => ids.has(id)) || ids.size !== savedIds.size;
-          })
-        : valid;
+      // (블루/레드가 뒤바뀐 경우도 같은 구성으로 봄. 10명 전체가 아니라 한 팀의 명단으로 비교해야 함)
+      const splitKey = (r: BResult) => {
+        const a = r.team1.map((p) => p.id).sort((x, y) => x - y).join(",");
+        const b = r.team2.map((p) => p.id).sort((x, y) => x - y).join(",");
+        return a < b ? `${a}|${b}` : `${b}|${a}`;
+      };
+      const savedKey = keepSaved && savedResult ? splitKey(savedResult) : null;
+      const deduped = savedKey ? valid.filter((j) => splitKey(j) !== savedKey) : valid;
+      // 같은 조합이 다시 나왔으면 고정 카드 점수를 최신 값으로 바꿈
+      // (팀 생성 때 오늘 경기를 동기화해서 MMR이 바뀌면, 고정 카드만 옛 점수로 남는 문제)
+      const fresh = savedKey ? valid.find((j) => splitKey(j) === savedKey) : undefined;
+      if (fresh) setSavedResult(fresh);
       setResults((deduped.length > 0 ? deduped : valid).slice(0, 3));
       setSelectedIdx(-1);
     } catch { setErr("네트워크 오류"); }
@@ -671,6 +675,16 @@ function BalanceModal({ members, onClose, onSynced, isAdmin, showTeamSum }: { me
 
   // 후보 카드: 라인별로 블루/레드를 한 줄에 나란히
   const bestDiff = Math.min(...results.slice(0, 3).map((r) => r.diff), savedResult?.diff ?? Infinity);
+  // 맨 앞 카드(고정한 구성, 없으면 구성 1)와 비교해서 팀이나 라인이 바뀐 사람을 표시
+  // → 카드끼리 한두 명만 바뀌어 똑같아 보이는 경우에도 차이가 보이도록
+  const refCand = savedResult ?? results[0] ?? null;
+  const refPos = new Map<number, string>();
+  if (refCand) {
+    refCand.team1.forEach((p) => refPos.set(p.id, `1${p.line}`));
+    refCand.team2.forEach((p) => refPos.set(p.id, `2${p.line}`));
+  }
+  const isMoved = (r: BResult, p: BPlayer | undefined, team: 1 | 2) =>
+    !!p && r !== refCand && refPos.has(p.id) && refPos.get(p.id) !== `${team}${p.line}`;
   const renderCandidate = (r: BResult, title: React.ReactNode, onPick: () => void, footer: React.ReactNode, saved = false) => (
     <div className={`sc-cand ${saved ? "saved" : ""}`}>
       <button className="sc-cand-body" onClick={onPick}>
@@ -690,9 +704,9 @@ function BalanceModal({ members, onClose, onSynced, isAdmin, showTeamSum }: { me
             const rd = r.team2.find((x) => x.line === line);
             return (
               <div key={line} className="sc-cand-row">
-                <span className="nm blue">{b?.name ?? "-"}</span>
+                <span className={`nm blue ${isMoved(r, b, 1) ? "moved" : ""}`}>{b?.name ?? "-"}</span>
                 <span className="ln">{LINE_LBL[line]}</span>
-                <span className="nm red">{rd?.name ?? "-"}</span>
+                <span className={`nm red ${isMoved(r, rd, 2) ? "moved" : ""}`}>{rd?.name ?? "-"}</span>
               </div>
             );
           })}
@@ -715,7 +729,7 @@ function BalanceModal({ members, onClose, onSynced, isAdmin, showTeamSum }: { me
                 <span className="sc-bm-bar"><i style={{ width: `${filledIds.length * 10}%` }} /></span>
               </div>
             ) : (
-              <div className="sc-bm-sub">{result !== null ? "선택한 팀 구성" : "마음에 드는 구성을 골라주세요"}</div>
+              <div className="sc-bm-sub">{result !== null ? "선택한 팀 구성" : "마음에 드는 구성을 골라주세요 · ↔ 표시는 맨 앞 구성과 팀/라인이 바뀐 사람"}</div>
             )}
           </div>
           <button className="sc-d-close" onClick={onClose}>✕</button>
@@ -1443,7 +1457,7 @@ export default function ScrimPage() {
       const k = statsSort.key;
       let x = 0;
       if (k === "nickname") x = a.nickname.localeCompare(b.nickname);
-      else if (k === "mmr") x = (a.scrimMmr ?? -1) - (b.scrimMmr ?? -1);
+      else if (k === "mmr") x = (b.mmrRank ?? Infinity) - (a.mmrRank ?? Infinity) || 0; // 순위가 높을수록(숫자 작을수록) 큰 값
       else if (k === "games") x = a.games - b.games;
       else if (k === "winRate") x = (a.winRate ?? -1) - (b.winRate ?? -1);
       else x = Number(a.kda ?? -1) - Number(b.kda ?? -1);
@@ -1889,8 +1903,8 @@ export default function ScrimPage() {
                 const lineMembers = members
                   .filter((m) => m.mainLine === line)
                   .map((m) => players.find((p) => p.memberId === m.id))
-                  .filter((p): p is Player => !!p && p.scrimMmr !== null && p.games >= 5)
-                  .sort((a, b) => (b.scrimMmr ?? 0) - (a.scrimMmr ?? 0));
+                  .filter((p): p is Player => !!p && p.mmrRank !== null && p.games >= 5)
+                  .sort((a, b) => a.mmrRank! - b.mmrRank!);
                 return (
                   <div key={line} className="sc-rank-col">
                     <div className="sc-rank-head">
@@ -2006,7 +2020,7 @@ export default function ScrimPage() {
           onClose={() => setShowBalanceModal(false)}
           onSynced={() => { loadMatches(); load(); }}
           isAdmin={isAdmin}
-          showTeamSum={isAdmin || !!user.scrimOnly}
+          showTeamSum={isAdmin || !!user.scrimOnly || user.role === "member"}
         />
       )}
 

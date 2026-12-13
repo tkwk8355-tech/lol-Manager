@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthProvider";
+import { homeFor } from "./AuthGate";
 import ThemeToggle from "./ThemeToggle";
 import ProfileAvatar from "./ProfileAvatar";
 import ProfileModal from "./ProfileModal";
@@ -10,14 +11,15 @@ import styles from "./SiteHeader.module.css";
 
 // =============================================================
 // 상단 메뉴
-// - '클랜'(클랜원 관리 · 지인 관리), '콘텐츠'(미니게임)만 드롭다운으로 묶는다.
+// - '클랜'(클랜원 관리 · 지인 관리)과 '또락실'(/content · 순위 게임 · 같이 하기 · 방꾸미기)는 드롭다운으로 묶는다.
+//   콘텐츠 하위 게임 페이지(/content/...)에서도 '콘텐츠'가 켜져 있다. 드롭다운 항목에는 한 줄 설명(desc)을 붙일 수 있다.
 // - 포인트 · 캘린더는 묶음 밖 단독 메뉴로 둔다.
 // - 넓은 화면: 가로 메뉴 + 드롭다운 / 좁은 화면(960px 이하): 햄버거 → 펼침 메뉴
-// - 새 미니게임은 '콘텐츠' children에 한 줄 추가하면 된다.
+// - 새 미니게임은 app/content/page.tsx의 GAMES에 한 줄 추가하면 된다.
 // - 오른쪽 위: 테마 전환 · 프로필(누르면 프로필 팝업: 방 구경 · 비밀번호 변경 · 로그아웃)
 // =============================================================
 
-type NavLink = { href: string; icon: string; label: string; scrimOnly?: boolean };
+type NavLink = { href: string; icon: string; label: string; desc?: string; scrimOnly?: boolean };
 type NavGroup = { key: string; icon: string; label: string; match?: string; children: NavLink[] };
 type NavEntry = NavLink | NavGroup;
 
@@ -28,6 +30,25 @@ const isActive = (pathname: string | null, href: string) =>
 
 const groupActive = (pathname: string | null, g: NavGroup) =>
   g.children.some((c) => isActive(pathname, c.href)) || (!!g.match && isActive(pathname, g.match));
+
+// 가로 메뉴 앞에 붙는 선 아이콘 (메뉴 href 또는 그룹 key로 찾는다)
+const NAV_ICON: Record<string, string> = {
+  "/": "M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V10z",
+  "/party": "M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 8a5 5 0 0 1 0 8M18 5a9 9 0 0 1 0 14",
+  "/scrim": "M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 6.5 14 2h3v3l-4.5 4.5M5 14l-2 2 2 2M8 17l-2 2",
+  "/event": "M20 12v9H4v-9M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z",
+  "/points": "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 18V6",
+  "/calendar": "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+  clan: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+  content: "M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-4 3.6L2 15a3 3 0 0 0 5.4 2l1.1-1.5a2 2 0 0 1 1.6-.8h3.8a2 2 0 0 1 1.6.8l1.1 1.5A3 3 0 0 0 22 15l-.7-6.4A4 4 0 0 0 17.3 5z",
+};
+
+const NavIcon = ({ id }: { id: string }) =>
+  NAV_ICON[id] ? (
+    <svg className={styles.navIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={NAV_ICON[id]} />
+    </svg>
+  ) : null;
 
 const Chevron = () => (
   <svg className={styles.chev} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -51,8 +72,15 @@ export default function SiteHeader() {
     { href: "/",       icon: "🏠", label: "홈" },
     { href: "/party",  icon: "🛡️", label: "파티모집" },
     { href: "/scrim",  icon: "⚔️", label: "내전 관리", scrimOnly: true },
-    { href: "/search", icon: "🔍", label: "전적 검색" },
     { href: "/event",  icon: "🎉", label: "이벤트" },
+    {
+      key: "content", icon: "🎮", label: "또락실", match: "/content",
+      children: [
+        { href: "/content/ranked",   icon: "🏆", label: "순위 게임", desc: "테트리스 · 사과게임 등 기록 게임 · 주간 보상" },
+        { href: "/content/together", icon: "🎮", label: "같이 하기", desc: "라이어 · 오목 · 끝말잇기 · 고스톱 등 온라인 방" },
+        { href: "/content/room",     icon: "🛋️", label: "방꾸미기", desc: "포인트로 가구 · 프로필 꾸미기 · 놀러가기" },
+      ],
+    },
     { href: "/points", icon: "💰", label: "포인트" },
     { href: "/calendar", icon: "📅", label: "캘린더" },
     {
@@ -62,16 +90,6 @@ export default function SiteHeader() {
         { href: "/friends",  icon: "🤝", label: "지인 관리" },
       ],
     },
-    {
-      key: "content", icon: "🎮", label: "콘텐츠", match: "/content",
-      children: [
-        { href: "/content/bomb", icon: "💣", label: "폭탄돌리기" },
-        { href: "/content/aim",  icon: "🎯", label: "에임 연습" },
-        { href: "/content/tetris", icon: "🧱", label: "테트리스 40줄" },
-        { href: "/content/apple",  icon: "🍎", label: "사과게임" },
-        { href: "/content/room",   icon: "🛋️", label: "방꾸미기" },
-      ],
-    },
   ];
 
   // 권한별로 보이는 메뉴만 남긴다 (빈 그룹은 숨김)
@@ -79,6 +97,7 @@ export default function SiteHeader() {
     !user ? false
     : user.scrimOnly ? !!l.scrimOnly
     : user.role === "captain" ? l.href === "/event"
+    : user.role === "member" ? l.href === "/content" || l.href.startsWith("/content/") || l.href === "/points" || l.href === "/scrim" // 일반 클랜원은 콘텐츠 · 포인트 현황 · 내전(관람 권한)
     : true;
   const nav: NavEntry[] = allNav
     .map((e) => (isGroup(e) ? { ...e, children: e.children.filter(allow) } : e))
@@ -132,12 +151,20 @@ export default function SiteHeader() {
       return next;
     });
 
+  const brandHref = user?.scrimOnly ? "/scrim" : homeFor(user?.role);
+
   return (
     <header className="site-header">
-      <a href="/" className="site-brand"><span className="logo">또</span><span className="name">또간집</span></a>
+      {/* 좁은 화면용 로고 (넓은 화면에선 자리만 차지하고 숨긴다 → 메뉴 가운데 정렬 유지) */}
+      <a href={brandHref} className={`site-brand ${styles.brandSide}`} aria-label="또간집 홈">
+        <img src="/logo-ttoganjip.png" alt="또간집" className={styles.brandImg} />
+      </a>
 
-      {/* ---------- 넓은 화면: 가로 메뉴 ---------- */}
+      {/* ---------- 넓은 화면: 가로 메뉴 (붓글씨 로고는 '홈' 바로 왼쪽) ---------- */}
       <nav className={styles.nav} ref={navRef}>
+        <a href={brandHref} className={styles.brandNav} aria-label="또간집 홈">
+          <img src="/logo-ttoganjip.png" alt="또간집" className={styles.brandImg} />
+        </a>
         {nav.map((item) =>
           isGroup(item) ? (
             <div
@@ -153,6 +180,7 @@ export default function SiteHeader() {
                 aria-haspopup="menu"
                 onClick={() => setOpenGroup((g) => (g === item.key ? null : item.key))}
               >
+                <NavIcon id={item.key} />
                 <span className="sni-label">{item.label}</span>
                 <Chevron />
               </button>
@@ -162,7 +190,10 @@ export default function SiteHeader() {
                     {item.children.map((c) => (
                       <a key={c.href} href={c.href} role="menuitem"
                          className={`${styles.menuItem}${isActive(pathname, c.href) ? ` ${styles.active}` : ""}`}>
-                        <span className={styles.menuIcon}>{c.icon}</span>{c.label}
+                        <span className={styles.menuIcon}>{c.icon}</span>
+                        {c.desc ? (
+                          <span className={styles.menuText}><b>{c.label}</b><small>{c.desc}</small></span>
+                        ) : c.label}
                       </a>
                     ))}
                   </div>
@@ -172,6 +203,7 @@ export default function SiteHeader() {
           ) : (
             <a key={item.href} href={item.href}
                className={`site-nav-item${isActive(pathname, item.href) ? " active" : ""}`}>
+              <NavIcon id={item.href} />
               <span className="sni-label">{item.label}</span>
             </a>
           )

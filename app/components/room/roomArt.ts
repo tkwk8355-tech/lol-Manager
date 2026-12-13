@@ -553,6 +553,15 @@ const star = (W: WallPainter, cu: number, cz: number, r: number, fill: string) =
 };
 
 export const WALL_ART: Record<string, (w: WallPainter) => void> = {
+  // 옆방으로 가는 문 (방 번호 표는 roomRender가 문 위에 따로 그린다)
+  door: (W) => {
+    const { h, w } = W;
+    W.rect(-0.08, 0, w + 0.16, h + 0.08, "#8b5e3c"); // 문틀
+    W.rect(0.04, 0, w - 0.08, h - 0.04, "#c08552", true, 0.02); // 문짝
+    W.rect(0.14, 1.2, w - 0.28, 0.7, "#b07443", true, 0.03); // 위 판
+    W.rect(0.14, 0.18, w - 0.28, 0.86, "#b07443", true, 0.03); // 아래 판
+    W.disc(w - 0.18, 1.02, 0.05, "#ffd166"); // 손잡이
+  },
   window: (W) => {
     const { z0, h, w } = W;
     W.rect(-0.02, z0, w + 0.04, h, "#fffaf2");
@@ -686,3 +695,22 @@ export const WALL_ART: Record<string, (w: WallPainter) => void> = {
     });
   },
 };
+
+// 한교동 어항(가챠 가구): PNG(public/furniture/han/aquarium_h_*.png)로 그린다. PNG가 없을 때만 기본 어항 그림으로 대신
+ART.aquarium_h = ART.aquarium;
+// 가구 뽑기(민트 우드) 가구: PNG(public/furniture/gagu/*_g_*.png)로 그린다. PNG가 없을 때만 비슷한 기본 그림으로 대신
+ART.armchair_g = ART.armchair;
+ART.bed_g = ART.bed;
+ART.vanity_g = ART.desk;
+ART.nightstand_g = ART.nightstand;
+ART.dresser_g = ART.dresser;
+ART.floorlamp_g = ART.floorlamp;
+ART.wardrobe_g = ART.wardrobe;
+// 가구 뽑기(보노메종) 가구: PNG(public/furniture/gagu/*_b_*.png)가 없을 때만 비슷한 기본 그림으로 대신
+ART.armchair_b = ART.armchair;
+ART.bed_b = ART.bed;
+ART.cabinet_b = ART.wardrobe;
+ART.chair_b = ART.chair;
+ART.desk_b = ART.desk;
+ART.easel_b = ART.plant;
+ART.vanity_b = ART.desk;

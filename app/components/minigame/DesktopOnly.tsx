@@ -41,7 +41,7 @@ export default function DesktopOnly({ title, children }: { title: string; childr
       <div className={styles.icon}>🖥️</div>
       <h2>{title} · PC 전용</h2>
       <p>키보드와 마우스로 하는 게임이라 휴대폰·태블릿에서는 참여할 수 없어요.<br />PC로 접속해서 도전해 주세요!</p>
-      <Link href="/content" className="btn-secondary">← 콘텐츠 목록</Link>
+      <Link href="/content" className="btn-secondary">← 또락실로</Link>
     </div>
   );
 }

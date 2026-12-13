@@ -103,7 +103,7 @@ export default function FriendsPage() {
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const closeModal = () => { setModalId(null); setPickSearch(""); setConfirmKey(null); };
+  const closeModal = () => { setModalId(null); setPickSearch(""); setConfirmKey(null); setError(""); };
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) { if (e.key === "Escape") closeModal(); }
@@ -297,6 +297,8 @@ export default function FriendsPage() {
               <span>{modalMember ? modalMember.nickname : "클랜원 선택"}</span>
               <button className="modal-close" onClick={closeModal}>×</button>
             </div>
+
+            {error && <div className="error">{error}</div>}
 
             {modalId === 0 && (
               <>

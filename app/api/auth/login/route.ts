@@ -26,6 +26,10 @@ export async function POST(req: NextRequest) {
     if (user.status === "pending") {
       return NextResponse.json({ error: "승인 대기 중인 계정입니다. 운영진에게 승인을 요청하세요." }, { status: 403 });
     }
+    // 외출 중(권한 '외출')인 클랜원은 로그인할 수 없다. 운영진이 권한을 되돌리면 다시 로그인된다.
+    if (user.role === "away") {
+      return NextResponse.json({ error: "외출 중인 계정이라 로그인할 수 없어요. 복귀하려면 운영진에게 말해 주세요." }, { status: 403 });
+    }
 
     const token = createSessionToken({
       userId: user.id,

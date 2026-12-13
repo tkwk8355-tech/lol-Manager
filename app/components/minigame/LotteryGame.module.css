@@ -1,0 +1,258 @@
+/* 경품뽑기 전용 (공통 틀은 AimGame.module.css) */
+
+/* 왼쪽 뽑기판 · 오른쪽 경품 */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+.stage {
+  line-height: 1.4; padding: 18px; touch-action: manipulation; overflow: visible;
+  background: radial-gradient(ellipse at 50% 0%, #26306b 0%, #141a3d 70%);
+  border-color: rgba(255, 226, 58, 0.35);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(255, 226, 58, 0.08);
+}
+
+/* ---------- 문방구 뽑기판 (노란 판) ---------- */
+.poster {
+  --navy: #1d2b8f; --ink: #1d2b6b; --yellow: #ffe23a;
+  position: relative; isolation: isolate; z-index: 0; /* 칸 강조가 확인 창 위로 올라오지 않게 */ margin: 0 auto; width: 100%;
+  max-width: max(340px, calc((100vh - 360px) * 0.8 + 40px));
+  padding: 12px 14px 16px; border-radius: 10px;
+  background: var(--yellow);
+  box-shadow: inset 0 0 0 4px var(--ink), 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+.posterHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.titleArea { display: flex; align-items: flex-end; gap: 4px; min-width: 0; }
+.shop { width: clamp(70px, 9vw, 104px); flex: none; }
+.posterTitle {
+  margin: 0; display: flex; align-items: baseline; gap: 2px; white-space: nowrap;
+  font-weight: 900; letter-spacing: -1px; line-height: 1;
+}
+.posterTitle span {
+  font-size: clamp(18px, 2.4vw, 28px); color: #ff4f8b;
+  -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill;
+  text-shadow: 2px 3px 0 var(--ink);
+}
+.posterTitle em {
+  font-style: normal; font-size: clamp(28px, 3.8vw, 44px); color: #ff3b3b;
+  -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill;
+  text-shadow: 3px 4px 0 var(--ink); transform: rotate(-4deg); display: inline-block;
+}
+/* 오른쪽 위 등수 표 */
+.prizeTable {
+  border-collapse: collapse; background: #fff; flex: none;
+  border: 2.5px solid var(--ink); font-size: clamp(9px, 1vw, 11.5px); color: var(--ink);
+}
+.prizeTable th, .prizeTable td { border: 1.5px solid var(--ink); padding: 2px 6px; white-space: nowrap; }
+.prizeTable th { background: var(--navy); color: var(--yellow); font-weight: 900; }
+.prizeTable td { font-weight: 800; }
+.tdLeft { text-align: right; font-variant-numeric: tabular-nums; color: #e8343f; }
+.trGone td { text-decoration: line-through; opacity: 0.45; }
+
+.boardHead {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px;
+  font-size: 12px; font-weight: 900; color: var(--ink);
+}
+.hoverInfo { font-variant-numeric: tabular-nums; }
+
+/* 20 × 20 칸: 세로로 긴 남색 칸에 노란 별 */
+.grid {
+  position: relative; display: grid; gap: 2px; padding: 3px;
+  background: var(--ink); border: 2px solid var(--ink); border-radius: 3px;
+}
+@media (max-width: 600px) { .grid { gap: 1px; padding: 2px; } }
+
+.cell {
+  position: relative; min-width: 0; min-height: 0; aspect-ratio: 0.8; padding: 0; overflow: hidden;
+  border: none; border-radius: 1px; cursor: pointer;
+  display: grid; place-items: center; transition: transform .1s, filter .1s;
+  -webkit-tap-highlight-color: transparent;
+}
+.cell:disabled { cursor: default; }
+.closedCell {
+  background: linear-gradient(180deg, #2637a8 0%, var(--navy) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 226, 58, 0.35);
+}
+.closedCell::after {
+  content: ""; width: 62%; aspect-ratio: 1;
+  background: var(--yellow);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.closedCell:not(:disabled):hover { transform: scale(1.25); z-index: 2; filter: brightness(1.25); box-shadow: 0 0 0 2px var(--yellow), 0 0 10px rgba(255, 226, 58, 0.9); }
+.closedCell:disabled { filter: grayscale(0.5) brightness(0.7); }
+/* 뜯은 칸: 꽝은 종이 뒷면, 당첨은 경품 그림 */
+.blank { background: #f3ead2; box-shadow: inset 0 0 0 1px rgba(29, 43, 107, 0.25); }
+.blankText { font-size: clamp(7px, 0.8vw, 10px); font-weight: 900; color: #c9a9a9; }
+.win {
+  background: #fffdf3;
+  box-shadow: inset 0 0 0 2px var(--prize), 0 0 8px color-mix(in srgb, var(--prize) 80%, transparent);
+}
+.win svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+.picked { outline: 2px solid #ff3b3b; outline-offset: 0; z-index: 3; }
+.fresh { animation: fresh 1.2s ease-out; z-index: 2; }
+@keyframes fresh { 0% { transform: scale(1.9); } 40% { transform: scale(1.3); } 100% { transform: scale(1); } }
+
+/* 판 위를 가끔 지나가는 빛 */
+.shine {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.16) 50%, transparent 60%) no-repeat;
+  background-size: 250% 100%; animation: sweep 6s ease-in-out infinite;
+}
+@keyframes sweep { 0%, 55% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
+@media (prefers-reduced-motion: reduce) { .shine { display: none; } }
+
+/* 오른쪽 아래 웃는 별 (판 모서리에 걸침, 누르기는 통과) */
+.mascot {
+  position: absolute; right: calc(-1 * clamp(56px, 7vw, 86px)); bottom: -26px; width: clamp(84px, 11vw, 124px); z-index: 5; pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35)); animation: wobble 3s ease-in-out infinite;
+}
+@keyframes wobble { 50% { transform: rotate(-8deg) scale(1.04); } }
+@media (max-width: 700px) { .mascot { display: none; } }
+@media (max-width: 600px) {
+  .shop { width: 50px; }
+  .posterTitle span { font-size: 15px; -webkit-text-stroke-width: 4px; }
+  .posterTitle em { font-size: 24px; -webkit-text-stroke-width: 5px; }
+  .prizeTable th, .prizeTable td { padding: 1px 4px; }
+}
+
+.closedNote { margin-top: 12px; text-align: center; font-size: 13px; color: #ffe23a; }
+
+/* 확인 · 결과 */
+.modal h3 { margin: 10px 0 6px; }
+.ticketBig {
+  width: 92px; height: 116px; margin: 0 auto; border-radius: 6px; display: grid; place-items: center; position: relative;
+  background: linear-gradient(180deg, #2637a8, #1d2b8f);
+  box-shadow: inset 0 0 0 3px #ffe23a, inset 0 0 0 6px #1d2b8f, inset 0 0 0 7px rgba(255, 226, 58, 0.5), 0 10px 24px rgba(0, 0, 0, 0.4);
+  font-size: 22px; font-weight: 900; color: #1d2b6b;
+}
+.ticketBig::before {
+  content: ""; position: absolute; width: 64px; aspect-ratio: 1; background: #ffe23a;
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.ticketBig span { position: relative; margin-top: 8px; }
+.spin { animation: spin .9s ease-in-out infinite; }
+@keyframes spin { 0% { transform: rotateY(0) } 50% { transform: rotateY(180deg) scale(1.08) } 100% { transform: rotateY(360deg) } }
+.lose { background: #f3ead2; box-shadow: inset 0 0 0 3px #1d2b6b, 0 10px 24px rgba(0, 0, 0, 0.4); color: #b55; font-size: 30px; animation: pop .35s ease-out; }
+.lose::before { display: none; }
+.winBig {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--prize) 80%, #fff), var(--prize));
+  color: #1a0b12; text-shadow: none; animation: pop .45s cubic-bezier(.2, 1.6, .4, 1);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.6), 0 0 34px color-mix(in srgb, var(--prize) 80%, transparent);
+}
+@keyframes pop { from { transform: scale(0.4) rotate(-8deg); opacity: 0; } }
+.winWrap { position: relative; display: flex; flex-direction: column; align-items: center; }
+.rays {
+  position: absolute; left: 50%; top: 62px; width: 340px; height: 340px; margin: -170px 0 0 -170px; z-index: -1; border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--prize) 45%, transparent) 0 10deg, transparent 10deg 20deg);
+  mask: radial-gradient(circle, #000 20%, transparent 68%); -webkit-mask: radial-gradient(circle, #000 20%, transparent 68%);
+  animation: rays 9s linear infinite;
+}
+.raysGold { background: repeating-conic-gradient(rgba(255, 215, 90, 0.7) 0 8deg, transparent 8deg 16deg); animation-duration: 5s; }
+@keyframes rays { to { transform: rotate(360deg); } }
+.confetti { position: absolute; left: 50%; top: 62px; width: 0; height: 0; pointer-events: none; }
+.confetti i {
+  position: absolute; width: 8px; height: 13px; border-radius: 2px; opacity: 0;
+  animation: confetti 1.4s cubic-bezier(.15, .7, .3, 1) forwards;
+}
+@keyframes confetti {
+  0% { transform: translate(0, 0) rotate(0) scale(.4); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(var(--x), calc(var(--y) + 90px)) rotate(calc(var(--r) + 540deg)) scale(1); opacity: 0; }
+}
+.winIcon { width: 124px; height: 124px; display: grid; place-items: center; animation: winPop .6s cubic-bezier(.2, 1.7, .4, 1); filter: drop-shadow(0 8px 22px color-mix(in srgb, var(--prize) 70%, transparent)); }
+@keyframes winPop { from { transform: scale(.2) rotate(-25deg); opacity: 0; } }
+.ribbon {
+  margin-top: 4px; padding: 5px 18px; border-radius: 999px; font-size: 15px; font-weight: 900; color: #1a0b12;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--prize) 65%, #fff), var(--prize));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--prize) 60%, transparent);
+}
+.winName { font-size: 22px; }
+.winBtn { min-width: 140px; background: linear-gradient(145deg, color-mix(in srgb, var(--prize) 75%, #fff), var(--prize)) !important; color: #1a0b12 !important; font-weight: 900; }
+@media (prefers-reduced-motion: reduce) { .rays, .confetti { display: none; } }
+.costLine { margin: 4px 0 14px; font-size: 14px; color: rgba(238, 242, 248, 0.8); }
+.costLine b { color: #ffcf6b; }
+.modalBtns { display: flex; gap: 8px; justify-content: center; }
+.modalBtns button { min-width: 100px; }
+.drawBtn { background: linear-gradient(180deg, #ffe23a, #f5c400) !important; color: #1d2b6b !important; font-weight: 900; }
+.skip { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; font-size: 12px; color: rgba(238, 242, 248, 0.6); cursor: pointer; }
+
+/* 오른쪽 */
+.side { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.myPoints { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: linear-gradient(145deg, rgba(255, 226, 58, 0.16), rgba(29, 43, 143, 0.25)); border: 1px solid rgba(255, 226, 58, 0.35); }
+.myPoints b { color: #ffe23a; }
+.myPoints span { font-size: 12px; font-weight: 700; color: var(--muted, #9aa4b2); }
+.myPoints b { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.myPoints small { font-size: 12px; color: var(--muted, #9aa4b2); }
+
+.prizeHead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: -6px; }
+.prizeHead span { font-size: 12px; color: var(--muted, #9aa4b2); }
+.hero {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 14px;
+  border-radius: 14px; border: 1px solid rgba(255, 215, 90, 0.55);
+  background: radial-gradient(circle at 20% 30%, rgba(255, 215, 90, 0.28), transparent 60%), linear-gradient(145deg, #3a2a10, #1d1508);
+  box-shadow: 0 0 0 1px rgba(255, 215, 90, 0.15), 0 10px 26px rgba(255, 190, 60, 0.18);
+}
+.heroShine {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 245, 210, 0.35) 50%, transparent 65%) no-repeat;
+  background-size: 250% 100%; animation: sweep 3.5s ease-in-out infinite;
+}
+.heroIcon { flex: none; filter: drop-shadow(0 4px 10px rgba(20, 184, 166, 0.45)); animation: bob 2.6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-3px) rotate(-3deg); } }
+.heroText { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.heroText > b { font-size: 17px; font-weight: 900; color: #ffe9a8; }
+.rankChip {
+  align-self: flex-start; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 900; color: #1a0b12;
+  background: var(--prize, #ccc);
+}
+.leftLine { font-size: 12px; color: var(--muted, #9aa4b2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leftLine b { font-size: 15px; color: var(--text, #eef2f8); }
+
+.prizeGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.prizeCard {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 8px 9px;
+  border-radius: 12px; text-align: center;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--prize) 22%, transparent), transparent 70%), rgba(255, 255, 255, 0.03);
+  border: 1px solid color-mix(in srgb, var(--prize) 40%, transparent);
+  transition: transform .15s;
+}
+.prizeCard:hover { transform: translateY(-2px); }
+.prizeCard .rankChip { position: absolute; left: 7px; top: 7px; }
+.cardIcon { margin-top: 6px; filter: drop-shadow(0 3px 6px color-mix(in srgb, var(--prize) 50%, transparent)); }
+.cardName { font-size: 12.5px; font-weight: 800; line-height: 1.25; }
+.dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); }
+.dots i.on { background: var(--prize); box-shadow: 0 0 5px var(--prize); }
+.soldOut { filter: grayscale(0.9); opacity: 0.55; }
+.soldOut .heroShine, .soldOut .heroIcon { animation: none; }
+.stamp {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%) rotate(-14deg); pointer-events: none;
+  padding: 2px 10px; border: 2.5px solid #ff6b7d; border-radius: 8px; color: #ff6b7d; font-size: 15px; font-weight: 900; letter-spacing: 2px;
+}
+.prizeCard .stamp { right: 50%; transform: translate(50%, -50%) rotate(-14deg); }
+.blankRow {
+  display: flex; justify-content: space-between; align-items: center; padding: 7px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03); border: 1px dashed rgba(255, 255, 255, 0.12); font-size: 13px; font-weight: 800; color: var(--muted, #9aa4b2);
+}
+
+.couponIcon { grid-row: span 2; }
+.coupon { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 10px; padding: 10px 14px; border-radius: 12px; background: rgba(180, 140, 242, 0.12); border: 1px solid rgba(180, 140, 242, 0.3); }
+.coupon span { font-size: 13px; font-weight: 700; }
+.coupon b { grid-row: span 2; font-size: 20px; font-weight: 900; color: #c9a8ff; }
+.coupon small { font-size: 11px; color: var(--muted, #9aa4b2); }
+
+.listBox { display: flex; flex-direction: column; gap: 6px; }
+.listTitle { font-size: 13px; font-weight: 800; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.listIcon { flex: none; }
+.list li { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.03); }
+.badge { flex: none; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 900; color: #1a0b12; background: var(--prize); }
+.wName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.wPrize { font-size: 11px; color: var(--muted, #9aa4b2); white-space: nowrap; }
+.pending { font-size: 11px; font-weight: 700; color: #ffcf6b; }
+.done { font-size: 11px; color: var(--muted, #9aa4b2); }
+.empty { margin: 0; font-size: 12px; color: var(--muted, #9aa4b2); }
+.deliverBtn, .resetBtn {
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.15)); background: var(--card, transparent); color: var(--text, #eef2f8);
+  border-radius: 8px; font-size: 12px; font-weight: 700; padding: 4px 8px; cursor: pointer;
+}
+.resetBtn { margin-top: 4px; padding: 8px; color: #ff8f9c; border-color: rgba(255, 143, 156, 0.35); }

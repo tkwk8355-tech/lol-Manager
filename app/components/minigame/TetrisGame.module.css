@@ -28,3 +28,21 @@
 .settings em { font-style: normal; color: var(--muted); font-size: 12px; }
 
 .headBtns { display: flex; gap: 8px; }
+
+/* 키 설정 (회전 · 홀드 키 바꾸기) */
+.keyBinds { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.keyHead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.keyRow { display: grid; grid-template-columns: 96px 120px 120px; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.keySlot {
+  height: 34px; padding: 0 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); border-bottom-width: 2px; background: var(--card-2); color: var(--text);
+  font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.keySlot:hover { border-color: rgba(183, 166, 255, 0.6); }
+.emptySlot { color: var(--muted); font-weight: 500; }
+.capturing { border-color: #b7a6ff; background: rgba(183, 166, 255, 0.16); color: #b7a6ff; animation: keyPulse 1s ease-in-out infinite; }
+@keyframes keyPulse { 50% { box-shadow: 0 0 0 3px rgba(183, 166, 255, 0.25); } }
+@media (prefers-reduced-motion: reduce) { .capturing { animation: none; } }
+.keyPresets { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.keyNote { margin: 0; font-size: 12px; color: #ffd166; }

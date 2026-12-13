@@ -4,5 +4,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { startSoloTierScheduler } = await import("./lib/soloTierScheduler");
     startSoloTierScheduler();
+    const { startWeeklyRewardScheduler } = await import("./lib/weeklyReward");
+    startWeeklyRewardScheduler(); // 미니게임 주간 순위 보상 (월요일 0시)
   }
 }

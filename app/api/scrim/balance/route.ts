@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool, ensureSchema } from "@/lib/db";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, isAdminRole } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -195,7 +195,10 @@ export async function POST(req: NextRequest) {
       const sum2 = Math.round(team2.reduce((s, p) => s + p.score + p.lineAdjust, 0) * 10) / 10;
       return { team1, team2, sum1, sum2, diff: Math.round(Math.abs(sum1 - sum2) * 10) / 10, usedOverride };
     };
-    const candidates = picked.map(toResult);
+    // 운영진이 아니면 개인 점수(MMR)는 0으로 지워서 보낸다. 팀 합계 · 점수차만 남김 (디스코드 전송도 합계만 씀)
+    const isAdmin = !auth.session.scrimOnly && isAdminRole(auth.session.role);
+    const hideScore = <T extends { score: number }>(team: T[]) => (isAdmin ? team : team.map((p) => ({ ...p, score: 0 })));
+    const candidates = picked.map(toResult).map((c) => ({ ...c, team1: hideScore(c.team1), team2: hideScore(c.team2) }));
 
     // team1/team2 등 최상위 필드는 선택된 후보 중 점수차가 가장 작은 조합 (기존 호출부 호환)
     return NextResponse.json({ ...candidates[0], candidates });

@@ -29,6 +29,8 @@ data/*.bak
 .DS_Store
 *.pem
 deploy.tar.gz
+# 원본 영상 (BGM은 잘라 둔 public/sound/*.mp3 만 쓴다)
+public/sound/*.mp4
 cookie.txt
 cookies.txt
 discord/token.json

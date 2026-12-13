@@ -2,7 +2,9 @@
 
 // =============================================================
 // 미니게임: 사과게임
-// - 마우스로 드래그해 사각형을 그리면, 안에 들어온 사과(가운데 기준)의 숫자 합이 10일 때 사라진다.
+// - 마우스/손가락으로 드래그해 사각형을 그리면, 안에 들어온 사과의 숫자 합이 10일 때 사라진다.
+//   (사과 가운데가 사각형 안에 들어와야 하지만, 살짝 모자라도 잡히게 여유(SELECT_MARGIN)를 둔다)
+// - 세로로 긴 화면(폰)에서는 판을 눕혀 10 × 17로 보여준다. 서버로 보내는 묶음은 원래 판 좌표 그대로.
 // - 사과 1개 = 1점, 제한 시간 2분. 랭킹은 1인 최고점.
 // - 판은 서버가 만들어 주고, 끝나면 묶은 순서(moves)를 보내 서버가 점수를 다시 계산한다.
 // - 화면 틀(카드, 랭킹 패널)은 에임 연습 · 테트리스와 같은 스타일을 쓴다.
@@ -10,27 +12,42 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../AuthProvider";
+import ProfileName from "../ProfileName";
 import ui from "./AimGame.module.css";
+import { WeeklyRewardFooter, useRankPreview } from "./RankPreview";
+import rp from "./RankPreview.module.css";
 import styles from "./AppleGame.module.css";
 import {
   APPLE_COLS as COLS, APPLE_ROWS as ROWS, APPLE_COUNTDOWN_MS, APPLE_GAME_MS, APPLE_TARGET,
   makeAppleBoard, rectInfo, type AppleMove,
 } from "@/lib/appleGameShared";
 import { setSoundEnabled, sfx, unlockAudio } from "./tetrisSound";
+import { playAppleBgm, preloadAppleBgm, setAppleBgmEnabled, stopAppleBgm } from "./appleBgm";
 
 // ------------------------------ 화면 크기 ------------------------------
 const CELL = 48;
 const BX = 24; // 판 왼쪽
 const BY = 64; // 판 위쪽 (위는 점수/시간 표시줄)
-const BW = COLS * CELL;
-const BH = ROWS * CELL;
-const TX = BX + BW + 22; // 남은 시간 막대
-const TW = 14;
-const W = TX + TW + 24; // 900
-const H = BY + BH + 24; // 568
+const TW = 14; // 남은 시간 막대 두께
+/** 사과 가운데에서 이만큼(칸 비율) 모자라도 선택된 걸로 본다 — 터치/마우스가 살짝 덜 닿아도 잡히게 */
+const SELECT_MARGIN = 0.3;
+
+/** 가로(PC) 17 × 10, 세로(폰) 10 × 17 */
+type Layout = { vertical: boolean; cols: number; rows: number; BW: number; BH: number; TX: number; W: number; H: number };
+const makeLayout = (vertical: boolean): Layout => {
+  const cols = vertical ? ROWS : COLS, rows = vertical ? COLS : ROWS;
+  const BW = cols * CELL, BH = rows * CELL, TX = BX + BW + 22;
+  return { vertical, cols, rows, BW, BH, TX, W: TX + TW + 24, H: BY + BH + 24 };
+};
+const LAYOUTS = { h: makeLayout(false), v: makeLayout(true) };
+/** 지금 화면 배치 (한 페이지에 게임은 하나라 모듈 변수로 둔다) */
+let L: Layout = LAYOUTS.h;
+const VERTICAL_QUERY = "(max-width: 700px) and (orientation: portrait)";
+
 const R = CELL * 0.42; // 사과 반지름
 const FONT = "Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
 const SOUND_KEY = "apple-sound";
+const BGM_KEY = "apple-bgm"; // 배경음악은 효과음과 따로 켜고 끈다
 
 type Phase = "ready" | "countdown" | "playing" | "result";
 type Drag = { x0: number; y0: number; x1: number; y1: number };
@@ -45,23 +62,30 @@ type RankRes = { ranking: RankRow[]; me: (RankRow & { rank: number }) | null; to
 
 const newGame = (board: number[]): Game => ({ board, moves: [], score: 0, startAt: 0, drag: null, falls: [], pops: [] });
 
-const cellCenter = (i: number) => ({ x: BX + (i % COLS) * CELL + CELL / 2, y: BY + Math.floor(i / COLS) * CELL + CELL / 2 });
+/** 판 칸 번호 → 화면 가운데 좌표 (세로 배치면 줄/칸을 바꿔서) */
+const cellCenter = (i: number) => {
+  const r = Math.floor(i / COLS), c = i % COLS;
+  const [dr, dc] = L.vertical ? [c, r] : [r, c];
+  return { x: BX + dc * CELL + CELL / 2, y: BY + dr * CELL + CELL / 2 };
+};
 
 const formatClock = (ms: number) => {
   const s = Math.ceil(Math.max(0, ms) / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** 드래그 사각형 안에 가운데가 들어온 칸들 → 범위와 합 */
+/** 드래그 사각형(+여유) 안에 가운데가 들어온 칸들 → 원래 판 좌표 범위와 합 */
 const selectionOf = (g: Game): Selection | null => {
   if (!g.drag) return null;
   const { x0, y0, x1, y1 } = g.drag;
-  const c1 = Math.max(0, Math.ceil((Math.min(x0, x1) - BX - CELL / 2) / CELL));
-  const c2 = Math.min(COLS - 1, Math.floor((Math.max(x0, x1) - BX - CELL / 2) / CELL));
-  const r1 = Math.max(0, Math.ceil((Math.min(y0, y1) - BY - CELL / 2) / CELL));
-  const r2 = Math.min(ROWS - 1, Math.floor((Math.max(y0, y1) - BY - CELL / 2) / CELL));
-  if (c1 > c2 || r1 > r2) return { move: null, sum: 0, cells: [] };
-  const move: AppleMove = [r1, c1, r2, c2];
+  const m = CELL * SELECT_MARGIN;
+  const dc1 = Math.max(0, Math.ceil((Math.min(x0, x1) - m - BX - CELL / 2) / CELL));
+  const dc2 = Math.min(L.cols - 1, Math.floor((Math.max(x0, x1) + m - BX - CELL / 2) / CELL));
+  const dr1 = Math.max(0, Math.ceil((Math.min(y0, y1) - m - BY - CELL / 2) / CELL));
+  const dr2 = Math.min(L.rows - 1, Math.floor((Math.max(y0, y1) + m - BY - CELL / 2) / CELL));
+  if (dc1 > dc2 || dr1 > dr2) return { move: null, sum: 0, cells: [] };
+  // 세로 배치: 화면 줄 = 판 칸, 화면 칸 = 판 줄
+  const move: AppleMove = L.vertical ? [dc1, dr1, dc2, dr2] : [dr1, dc1, dr2, dc2];
   return { move, ...rectInfo(g.board, move) };
 };
 
@@ -131,10 +155,13 @@ export default function AppleGame() {
   const [phase, setPhase] = useState<Phase>("ready");
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
-  const [period, setPeriod] = useState<"week" | "all">("week");
+  const [period] = useState<"week" | "all">("week"); // 기록 게임은 이번 주 순위만 (월요일 0시 초기화)
   const [rank, setRank] = useState<RankRes | null>(null);
+  const { shown: shownRank, more: rankMore } = useRankPreview(rank?.ranking ?? [], period);
   const [sound, setSound] = useState(true);
+  const [bgm, setBgm] = useState(true);
   const [dragging, setDragging] = useState(false);
+  const [vertical, setVertical] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game>(newGame([]));
@@ -145,20 +172,34 @@ export default function AppleGame() {
   const periodRef = useRef<"week" | "all">("week");
   const startingRef = useRef(false);
   const endTimerRef = useRef<number | null>(null);
-  const spritesRef = useRef<{ scale: number; bg: HTMLCanvasElement; apple: Record<AppleLook, HTMLCanvasElement> } | null>(null);
+  const spritesRef = useRef<{ scale: number; vertical: boolean; bg: HTMLCanvasElement; apple: Record<AppleLook, HTMLCanvasElement> } | null>(null);
 
   const goPhase = (p: Phase) => { phaseRef.current = p; phaseAtRef.current = performance.now(); setPhase(p); };
   const clearEndTimer = () => { if (endTimerRef.current !== null) { clearTimeout(endTimerRef.current); endTimerRef.current = null; } };
 
   // ---------- 소리 ----------
   useEffect(() => {
+    let bgmOn = true;
     try {
       const on = localStorage.getItem(SOUND_KEY) !== "0";
       setSound(on); setSoundEnabled(on);
+      bgmOn = localStorage.getItem(BGM_KEY) !== "0";
     } catch { /* 무시 */ }
+    setBgm(bgmOn);
+    setAppleBgmEnabled(bgmOn, false);
+    if (bgmOn) preloadAppleBgm(); // 시작 누르기 전에 미리 받아 둔다
     demoRef.current = makeAppleBoard();
-    return () => clearEndTimer();
+    return () => { clearEndTimer(); stopAppleBgm(); };
   }, []);
+  const toggleBgm = () => {
+    setBgm(prev => {
+      const on = !prev;
+      const ph = phaseRef.current;
+      setAppleBgmEnabled(on, ph === "countdown" || ph === "playing");
+      try { localStorage.setItem(BGM_KEY, on ? "1" : "0"); } catch { /* 무시 */ }
+      return on;
+    });
+  };
   const toggleSound = () => {
     setSound(prev => {
       const on = !prev;
@@ -167,6 +208,20 @@ export default function AppleGame() {
       return on;
     });
   };
+
+  // ---------- 가로/세로 배치 (폰 세로 화면이면 판을 눕힌다) ----------
+  useEffect(() => {
+    const mq = window.matchMedia(VERTICAL_QUERY);
+    const apply = () => {
+      L = mq.matches ? LAYOUTS.v : LAYOUTS.h;
+      gameRef.current.drag = null;
+      setDragging(false);
+      setVertical(mq.matches);
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => { mq.removeEventListener("change", apply); L = LAYOUTS.h; };
+  }, []);
 
   // ---------- 랭킹 ----------
   const loadRank = useCallback(async (p: "week" | "all") => {
@@ -180,6 +235,7 @@ export default function AppleGame() {
     if (startingRef.current) return;
     startingRef.current = true;
     unlockAudio(); // 클릭/키 입력 중에 소리를 켜 둬야 브라우저가 막지 않는다
+    playAppleBgm(); // 카운트다운부터 BGM
     clearEndTimer();
     lastCountRef.current = 0;
     setError(""); setResult(null); setDragging(false);
@@ -189,7 +245,7 @@ export default function AppleGame() {
     }).catch(() => null);
     const json = await res?.json().catch(() => null);
     startingRef.current = false;
-    if (!res?.ok || !Array.isArray(json?.board)) { setError(json?.error ?? "시작하지 못했어요. 로그인 상태를 확인해 주세요."); return; }
+    if (!res?.ok || !Array.isArray(json?.board)) { stopAppleBgm(); setError(json?.error ?? "시작하지 못했어요. 로그인 상태를 확인해 주세요."); return; }
     gameRef.current = newGame(json.board);
     goPhase("countdown");
   };
@@ -202,7 +258,7 @@ export default function AppleGame() {
     endTimerRef.current = window.setTimeout(() => finish(), APPLE_GAME_MS + 100);
   };
 
-  const quit = () => { clearEndTimer(); gameRef.current.drag = null; setDragging(false); goPhase("ready"); };
+  const quit = () => { clearEndTimer(); stopAppleBgm(); gameRef.current.drag = null; setDragging(false); goPhase("ready"); };
 
   const finish = async () => {
     if (phaseRef.current !== "playing") return;
@@ -210,6 +266,7 @@ export default function AppleGame() {
     const g = gameRef.current;
     g.drag = null; setDragging(false);
     goPhase("result");
+    stopAppleBgm();
     sfx.finish();
     const res = await fetch("/api/minigame/apple", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -224,15 +281,17 @@ export default function AppleGame() {
   // ---------- 드래그 ----------
   const toBoard = (clientX: number, clientY: number) => {
     const rect = canvasRef.current!.getBoundingClientRect();
-    const x = ((clientX - rect.left) / rect.width) * W;
-    const y = ((clientY - rect.top) / rect.height) * H;
+    const x = ((clientX - rect.left) / rect.width) * L.W;
+    const y = ((clientY - rect.top) / rect.height) * L.H;
     // 판 밖으로 나가도 가장자리에 붙여서 계속 묶을 수 있게
-    return { x: Math.max(BX - 4, Math.min(BX + BW + 4, x)), y: Math.max(BY - 4, Math.min(BY + BH + 4, y)) };
+    return { x: Math.max(BX - 4, Math.min(BX + L.BW + 4, x)), y: Math.max(BY - 4, Math.min(BY + L.BH + 4, y)) };
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (phaseRef.current !== "playing" || e.button !== 0) return;
+    if (phaseRef.current !== "playing" || e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
+    // 손가락/마우스가 캔버스 밖으로 나가도 끝까지 이 캔버스가 이벤트를 받게
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
     const p = toBoard(e.clientX, e.clientY);
     gameRef.current.drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
     setDragging(true);
@@ -241,13 +300,17 @@ export default function AppleGame() {
   useEffect(() => {
     const move = (e: PointerEvent) => {
       const g = gameRef.current;
-      if (!g.drag || !canvasRef.current) return;
+      if (!g.drag || !canvasRef.current || !e.isPrimary) return;
       const p = toBoard(e.clientX, e.clientY);
       g.drag.x1 = p.x; g.drag.y1 = p.y;
     };
-    const up = () => {
+    const up = (e?: Event) => {
       const g = gameRef.current;
       if (!g.drag) return;
+      if (e instanceof PointerEvent && e.type === "pointerup" && canvasRef.current) {
+        const p = toBoard(e.clientX, e.clientY); // 빠르게 놓으면 마지막 move가 안 올 수 있어서 놓은 자리를 반영
+        g.drag.x1 = p.x; g.drag.y1 = p.y;
+      }
       const sel = selectionOf(g);
       g.drag = null;
       setDragging(false);
@@ -275,11 +338,13 @@ export default function AppleGame() {
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up); // 브라우저가 터치를 가로채도 묶음이 멈춰 있지 않게
     window.addEventListener("blur", up);
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       window.removeEventListener("blur", up);
       window.removeEventListener("keydown", key);
     };
@@ -310,24 +375,24 @@ export default function AppleGame() {
   // ---------- 그리기 ----------
   const buildSprites = (scale: number) => {
     const bg = document.createElement("canvas");
-    bg.width = Math.round(W * scale); bg.height = Math.round(H * scale);
+    bg.width = Math.round(L.W * scale); bg.height = Math.round(L.H * scale);
     const b = bg.getContext("2d")!;
-    b.scale(bg.width / W, bg.height / H);
-    const outer = b.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.8);
+    b.scale(bg.width / L.W, bg.height / L.H);
+    const outer = b.createRadialGradient(L.W / 2, L.H / 2, 40, L.W / 2, L.H / 2, L.W * 0.8);
     outer.addColorStop(0, "#1c2a1f"); outer.addColorStop(1, "#0a110c");
-    b.fillStyle = outer; b.fillRect(0, 0, W, H);
+    b.fillStyle = outer; b.fillRect(0, 0, L.W, L.H);
     // 판: 연두색 잔디
     b.save();
     b.shadowColor = "rgba(120,220,120,0.35)"; b.shadowBlur = 22;
-    roundRect(b, BX - 8, BY - 8, BW + 16, BH + 16, 16);
-    const field = b.createLinearGradient(0, BY, 0, BY + BH);
+    roundRect(b, BX - 8, BY - 8, L.BW + 16, L.BH + 16, 16);
+    const field = b.createLinearGradient(0, BY, 0, BY + L.BH);
     field.addColorStop(0, "#e9f7dc"); field.addColorStop(1, "#cde9b5");
     b.fillStyle = field; b.fill();
     b.restore();
     b.strokeStyle = "rgba(120,190,90,0.6)"; b.lineWidth = 2;
-    roundRect(b, BX - 8, BY - 8, BW + 16, BH + 16, 16); b.stroke();
+    roundRect(b, BX - 8, BY - 8, L.BW + 16, L.BH + 16, 16); b.stroke();
     b.fillStyle = "rgba(90,150,60,0.16)";
-    for (let r = 0; r <= ROWS; r++) for (let c = 0; c <= COLS; c++) {
+    for (let r = 0; r <= L.rows; r++) for (let c = 0; c <= L.cols; c++) {
       b.beginPath(); b.arc(BX + c * CELL, BY + r * CELL, 1.6, 0, Math.PI * 2); b.fill();
     }
     // 사과 스프라이트 (숫자 없이, 상태별로 한 번만 그려 둔다)
@@ -340,7 +405,7 @@ export default function AppleGame() {
       paintApple(x, (CELL * 1.2) / 2, (CELL * 1.2) / 2, look);
       return c;
     };
-    return { scale, bg, apple: { normal: make("normal"), picked: make("picked"), match: make("match") } };
+    return { scale, vertical: L.vertical, bg, apple: { normal: make("normal"), picked: make("picked"), match: make("match") } };
   };
 
   const draw = (now: number) => {
@@ -348,14 +413,15 @@ export default function AppleGame() {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const scale = Math.max(0.5, (canvas.clientWidth || W) / W) * dpr;
-    const pw = Math.round(W * scale);
-    if (canvas.width !== pw) { canvas.width = pw; canvas.height = Math.round(H * scale); }
-    if (!spritesRef.current || spritesRef.current.scale !== scale) spritesRef.current = buildSprites(scale);
+    const scale = Math.max(0.5, (canvas.clientWidth || L.W) / L.W) * dpr;
+    const pw = Math.round(L.W * scale);
+    const pxH = Math.round(L.H * scale);
+    if (canvas.width !== pw || canvas.height !== pxH) { canvas.width = pw; canvas.height = pxH; }
+    if (!spritesRef.current || spritesRef.current.scale !== scale || spritesRef.current.vertical !== L.vertical) spritesRef.current = buildSprites(scale);
     const sp = spritesRef.current;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(sp.bg, 0, 0);
-    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    ctx.setTransform(canvas.width / L.W, 0, 0, canvas.height / L.H, 0, 0);
 
     const g = gameRef.current;
     const ph = phaseRef.current;
@@ -430,20 +496,20 @@ export default function AppleGame() {
       ctx.textAlign = "center";
       ctx.font = `900 22px ${FONT}`;
       ctx.fillStyle = isMatch ? "#5dff9c" : sel.sum > APPLE_TARGET ? "#ff8a8a" : "#ffffff";
-      ctx.fillText(`${sel.sum} / ${APPLE_TARGET}`, BX + BW / 2, BY / 2 - 4);
+      ctx.fillText(`${sel.sum} / ${APPLE_TARGET}`, BX + L.BW / 2, BY / 2 - 4);
     }
     ctx.textAlign = "right";
     ctx.font = `900 26px ${FONT}`;
     ctx.fillStyle = remain <= 10_000 && ph === "playing" ? "#ff8a8a" : "#ffffff";
-    ctx.fillText(formatClock(remain), BX + BW, BY / 2 - 4);
+    ctx.fillText(formatClock(remain), BX + L.BW, BY / 2 - 4);
 
     // 남은 시간 막대 (세로)
     const k = Math.max(0, Math.min(1, remain / APPLE_GAME_MS));
-    roundRect(ctx, TX, BY - 8, TW, BH + 16, TW / 2);
+    roundRect(ctx, L.TX, BY - 8, TW, L.BH + 16, TW / 2);
     ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fill();
     if (k > 0) {
-      const fh = (BH + 16) * k;
-      roundRect(ctx, TX, BY - 8 + (BH + 16) - fh, TW, fh, TW / 2);
+      const fh = (L.BH + 16) * k;
+      roundRect(ctx, L.TX, BY - 8 + (L.BH + 16) - fh, TW, fh, TW / 2);
       ctx.fillStyle = k > 0.5 ? "#5dd36b" : k > 0.2 ? "#ffd166" : "#ff6b6b";
       ctx.fill();
     }
@@ -455,7 +521,7 @@ export default function AppleGame() {
       const n = Math.max(1, Math.ceil(msLeft / per));
       const inStep = (msLeft % per) / per;
       ctx.save();
-      ctx.translate(BX + BW / 2, BY + BH / 2);
+      ctx.translate(BX + L.BW / 2, BY + L.BH / 2);
       const s = 1 + Math.pow(inStep, 3) * 0.6;
       ctx.scale(s, s);
       ctx.font = `900 120px ${FONT}`;
@@ -472,9 +538,9 @@ export default function AppleGame() {
       ctx.font = `900 ${90 + t * 30}px ${FONT}`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.lineWidth = 6; ctx.strokeStyle = "rgba(20,60,20,0.5)";
-      ctx.strokeText("GO!", BX + BW / 2, BY + BH / 2);
+      ctx.strokeText("GO!", BX + L.BW / 2, BY + L.BH / 2);
       ctx.fillStyle = "#2fbf71";
-      ctx.fillText("GO!", BX + BW / 2, BY + BH / 2);
+      ctx.fillText("GO!", BX + L.BW / 2, BY + L.BH / 2);
       ctx.restore();
     }
   };
@@ -485,19 +551,25 @@ export default function AppleGame() {
       <div className={ui.head}>
         <div>
           <h2 className={ui.title}>🍎 사과게임</h2>
-          <p className={ui.sub}>드래그로 사과를 묶어 숫자 합을 10으로 만드세요. 2분 동안 많이 없앨수록 순위가 올라가요.</p>
+          <p className={ui.sub}>드래그로 사과를 묶어 숫자 합을 10으로 만드세요. 2분 동안 많이 없앨수록 순위가 올라가요. (폰에서도 돼요)</p>
         </div>
-        <button className={ui.soundBtn} onClick={toggleSound} aria-label={sound ? "소리 끄기" : "소리 켜기"}>
-          {sound ? "🔊 소리 켜짐" : "🔇 소리 꺼짐"}
-        </button>
+        <div className={styles.soundBtns}>
+          <button className={ui.soundBtn} onClick={toggleBgm} aria-label={bgm ? "배경음악 끄기" : "배경음악 켜기"}>
+            {bgm ? "🎵 BGM 켜짐" : "🎵 BGM 꺼짐"}
+          </button>
+          <button className={ui.soundBtn} onClick={toggleSound} aria-label={sound ? "효과음 끄기" : "효과음 켜기"}>
+            {sound ? "🔊 효과음 켜짐" : "🔇 효과음 꺼짐"}
+          </button>
+        </div>
       </div>
 
       <div className={ui.layout}>
         <div className={ui.stageCol}>
-          <div className={`${ui.stage} ${styles.stage}`}>
+          <div className={`${ui.stage} ${styles.stage}${vertical ? ` ${styles.stageV}` : ""}`}>
             <canvas
               ref={canvasRef}
               className={`${styles.canvas}${phase === "playing" ? ` ${styles.playing}` : ""}${dragging ? ` ${styles.dragging}` : ""}`}
+              style={{ aspectRatio: `${(vertical ? LAYOUTS.v : LAYOUTS.h).W} / ${(vertical ? LAYOUTS.v : LAYOUTS.h).H}` }}
               onPointerDown={onPointerDown}
               onContextMenu={e => e.preventDefault()}
             />
@@ -508,7 +580,7 @@ export default function AppleGame() {
                   <div className={ui.bigIcon}>🍎</div>
                   <h3>사과게임</h3>
                   <ul className={ui.rules}>
-                    <li>마우스로 드래그해서 사각형을 그려요</li>
+                    <li>마우스나 손가락으로 드래그해서 사각형을 그려요</li>
                     <li>안에 든 사과 숫자의 합이 <b>10</b>이면 사과가 사라져요</li>
                     <li>사과 1개 = 1점 · 제한 시간 <b>2분</b></li>
                     <li>많이 묶을수록 점수가 커요 (예: 1+2+3+4)</li>
@@ -524,21 +596,21 @@ export default function AppleGame() {
                 <div className={ui.card}>
                   {result ? (
                     <>
-                      {result.isNewBest && <div className={ui.newBest}>🎉 개인 신기록!</div>}
-                      <div className={ui.scoreLabel}>없앤 사과</div>
-                      <div className={`${ui.score} ${styles.score}`}>{result.score}</div>
-                      <div className={ui.stats}>
-                        <div><b>{result.moves}</b><span>묶은 횟수</span></div>
-                        <div><b>{result.moves > 0 ? (result.score / result.moves).toFixed(1) : "0"}</b><span>평균 개수</span></div>
-                        <div><b>{result.best}</b><span>내 최고</span></div>
-                      </div>
-                      <div className={ui.meta}>{result.weekRank ? `이번 주 ${result.weekRank}위` : " "}</div>
-                      <button className={`btn-primary ${ui.startBtn}`} onClick={start}>다시 하기 (R)</button>
+                        {result.isNewBest && <div className={ui.newBest}>🎉 개인 신기록!</div>}
+                        <div className={ui.scoreLabel}>없앤 사과</div>
+                        <div className={`${ui.score} ${styles.score}`}>{result.score}</div>
+                        <div className={ui.stats}>
+                          <div><b>{result.moves}</b><span>묶은 횟수</span></div>
+                          <div><b>{result.moves > 0 ? (result.score / result.moves).toFixed(1) : "0"}</b><span>평균 개수</span></div>
+                          <div><b>{result.best}</b><span>내 최고</span></div>
+                        </div>
+                        <div className={ui.meta}>{result.weekRank ? `이번 주 ${result.weekRank}위` : " "}</div>
+                        <button className={`btn-primary ${ui.startBtn}`} onClick={start}>다시 하기</button>
                     </>
                   ) : error ? (
                     <>
-                      <p className={ui.errorText}>{error}</p>
-                      <button className={`btn-primary ${ui.startBtn}`} onClick={start}>다시 하기 (R)</button>
+                        <p className={ui.errorText}>{error}</p>
+                        <button className={`btn-primary ${ui.startBtn}`} onClick={start}>다시 하기</button>
                     </>
                   ) : (
                     <div className={ui.saving}>기록 저장 중…</div>
@@ -553,34 +625,35 @@ export default function AppleGame() {
         <aside className={`ui-card ${ui.rank}`}>
           <div className={ui.rankHead}>
             <b>🏆 클랜 랭킹</b>
-            <div className={ui.tabs}>
-              <button className={period === "week" ? ui.on : ""} onClick={() => setPeriod("week")}>이번 주</button>
-              <button className={period === "all" ? ui.on : ""} onClick={() => setPeriod("all")}>전체</button>
-            </div>
+            <span className={rp.weekTag}>이번 주</span>
           </div>
           {!rank ? (
             <p className={ui.empty}>불러오는 중…</p>
           ) : rank.ranking.length === 0 ? (
             <p className={ui.empty}>{period === "week" ? "이번 주 기록이 아직 없어요. 1등을 차지해 보세요!" : "아직 기록이 없어요."}</p>
           ) : (
-            <ol className={ui.rankList}>
-              {rank.ranking.map((r, i) => (
-                <li key={r.userId} className={r.userId === user?.userId ? ui.mine : ""}>
-                  <span className={ui.pos}>{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
-                  <span className={ui.name}>{r.nickname}</span>
-                  <span className={ui.pts}>{r.score}점</span>
-                </li>
-              ))}
-            </ol>
+            <>
+              <ol className={ui.rankList}>
+                {shownRank.map((r, i) => (
+                  <li key={r.userId} className={r.userId === user?.userId ? ui.mine : ""}>
+                    <span className={ui.pos}>{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
+                    <span className={ui.name}><ProfileName userId={r.userId} nickname={r.nickname} /></span>
+                    <span className={ui.pts}>{r.score}점</span>
+                  </li>
+                ))}
+              </ol>
+              {rankMore}
+            </>
           )}
-          {rank?.me && !rank.ranking.some(r => r.userId === rank.me!.userId) && (
+          {rank?.me && !shownRank.some(r => r.userId === rank.me!.userId) && (
             <div className={ui.myRow}>
               <span className={ui.pos}>{rank.me.rank}</span>
-              <span className={ui.name}>{rank.me.nickname} (나)</span>
+              <span className={ui.name}><ProfileName userId={rank.me.userId} nickname={rank.me.nickname} suffix=" (나)" /></span>
               <span className={ui.pts}>{rank.me.score}점</span>
             </div>
           )}
           {rank && rank.total > 0 && <p className={ui.rankFoot}>참가 {rank.total}명 · 1인 최고점 기준</p>}
+          <WeeklyRewardFooter game="apple" />
         </aside>
       </div>
     </div>

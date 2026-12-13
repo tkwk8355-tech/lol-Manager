@@ -1,0 +1,84 @@
+/* 카드 짝 맞추기 전용 (공통 틀은 AimGame.module.css) */
+
+.stage {
+  line-height: 1.4; padding: 14px 16px 18px;
+  background: radial-gradient(ellipse at 50% 0%, #1b2740 0%, #0b111c 70%);
+  border-color: rgba(200, 170, 110, 0.3);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(200, 170, 110, 0.07);
+  touch-action: pan-y; /* 끌기 없는 게임이라 폰에서 판 위로도 스크롤되게 */
+}
+
+.hud { display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; }
+.hud div {
+  display: flex; flex-direction: column; align-items: center; min-width: 92px; padding: 6px 12px;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.hud span { font-size: 11px; font-weight: 700; color: rgba(238, 242, 248, 0.55); }
+.hud b { font-size: 20px; font-weight: 900; color: #eef2f8; font-variant-numeric: tabular-nums; }
+
+/* 화면 높이에 맞춰 카드 판이 한눈에 들어오게 (6 × 4, 카드 3:4) */
+.grid {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px;
+  width: 100%; max-width: max(420px, calc((100vh - 300px) * 6 / 4 * 3 / 4 + 50px)); margin: 0 auto;
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .grid { grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: min(100%, calc((100svh - 330px) * 4 / 6 * 3 / 4 + 24px)); }
+}
+
+.card {
+  position: relative; aspect-ratio: 3 / 4; padding: 0; border: none; background: none; cursor: pointer;
+  perspective: 900px; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.card:disabled { cursor: default; }
+.card:focus-visible { outline: 2px solid #c8aa6e; outline-offset: 3px; border-radius: 12px; }
+.inner {
+  position: absolute; inset: 0; display: block; transform-style: preserve-3d;
+  transition: transform .26s cubic-bezier(.3, .7, .3, 1);
+}
+.up .inner { transform: rotateY(180deg); }
+.card:not(:disabled):not(.up):hover .inner { transform: translateY(-3px); }
+.card:not(:disabled):not(.up):active .inner { transform: scale(0.96); }
+
+.back, .front {
+  position: absolute; inset: 0; display: block; border-radius: 12px; overflow: hidden;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+}
+/* 뒷면: 남색 바탕 + 금색 테두리 + 가운데 마름모 */
+.back {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(200, 170, 110, 0.25) 0 14%, transparent 15%),
+    repeating-linear-gradient(45deg, rgba(200, 170, 110, 0.07) 0 6px, transparent 6px 12px),
+    linear-gradient(160deg, #1d2c4a, #0f1830);
+  border: 2px solid #8a7243;
+  box-shadow: inset 0 0 0 3px #0f1830, inset 0 0 0 4px rgba(200, 170, 110, 0.45), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.back::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 30%; aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 2px solid #c8aa6e; background: linear-gradient(135deg, #2a3d63, #14203a);
+  box-shadow: 0 0 12px rgba(200, 170, 110, 0.35);
+}
+.front {
+  transform: rotateY(180deg); background: #0d1420;
+  border: 2px solid #c8aa6e; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.front img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
+
+.matched .front { animation: matchGlow .5s ease-out forwards; }
+@keyframes matchGlow {
+  0% { box-shadow: 0 0 0 0 rgba(255, 214, 102, 0.9); }
+  40% { box-shadow: 0 0 18px 4px rgba(255, 214, 102, 0.85); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 214, 102, 0); opacity: 0.5; filter: saturate(0.6); }
+}
+
+.tip { margin-top: 12px; text-align: center; font-size: 13px; color: rgba(238, 242, 248, 0.6); }
+
+.score { background: linear-gradient(180deg, #ffffff, #c8aa6e); -webkit-background-clip: text; background-clip: text; }
+
+@media (pointer: coarse) { .hint { display: none; } }
+.hint { margin: 12px 0 0; font-size: 12px; color: rgba(238, 242, 248, 0.55); }
+.hint kbd {
+  display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px; text-align: center;
+  font: 700 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: #eef2f8;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-bottom-width: 2px;
+}
