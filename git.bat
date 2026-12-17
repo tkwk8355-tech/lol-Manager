@@ -62,5 +62,5 @@ if errorlevel 2 (
   pause
   exit /b 0
 )
-git.exe push
+git.exe push -u origin HEAD
 pause
