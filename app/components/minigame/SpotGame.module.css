@@ -1,0 +1,95 @@
+/* 틀린그림 찾기 전용 (공통 틀은 AimGame.module.css) */
+
+.stage {
+  line-height: 1.4; padding: 14px 16px 16px; touch-action: manipulation;
+  background: #111111; /* 사이트 카드 색과 맞춤 */
+  border-color: #2a2a2a;
+}
+
+.hud { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.rounds { display: flex; gap: 4px; align-items: center; }
+.rounds span { margin-right: 4px; font-size: 12px; font-weight: 700; color: rgba(238, 242, 248, 0.55); }
+.rounds i {
+  width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; font-style: normal;
+  font-size: 12px; font-weight: 800; color: rgba(238, 242, 248, 0.45);
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rounds i.done { color: #2a2000; background: #ffd666; border-color: transparent; }
+.rounds i.now { color: #fff; background: rgba(255, 214, 102, 0.18); border-color: #ffd666; }
+.leftBox {
+  display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 12px;
+  background: rgba(255, 214, 102, 0.08); border: 1px solid rgba(255, 214, 102, 0.25);
+}
+.leftBox span { font-size: 14px; font-weight: 700; color: #eef2f8; }
+.leftBox b { font-size: 19px; font-weight: 900; color: #ffd666; font-variant-numeric: tabular-nums; }
+.found5 { display: flex; gap: 5px; }
+.found5 i { width: 15px; height: 15px; border-radius: 50%; border: 2px solid rgba(255, 214, 102, 0.5); }
+.found5 i.on { background: #ffd666; box-shadow: 0 0 8px rgba(255, 214, 102, 0.8); }
+.hudRight { display: flex; gap: 8px; }
+.hudRight > div {
+  display: flex; flex-direction: column; align-items: center; min-width: 74px; padding: 4px 12px;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.penBox { min-width: 176px !important; transition: border-color .2s, background .2s; }
+.penBox.warn { border-color: rgba(255, 138, 138, 0.5) !important; }
+.penBox.danger { border-color: #ff3b5c !important; background: rgba(255, 59, 92, 0.12) !important; }
+.pencils { display: flex; gap: 4px; margin-top: 2px; }
+.pencils svg { width: 30px; height: 30px; transition: opacity .2s, transform .2s, filter .2s; }
+.pencils svg.used { opacity: 0.28; transform: rotate(25deg) scale(0.85); filter: grayscale(1); }
+.hudRight > div > span { font-size: 11px; font-weight: 700; color: rgba(238, 242, 248, 0.55); }
+.hudRight > div > b { font-size: 19px; font-weight: 900; color: #eef2f8; font-variant-numeric: tabular-nums; }
+
+/* 두 그림: 가로로 나란히, 세로 화면이면 위아래 */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+@media (max-width: 700px) and (orientation: portrait) { .pair { grid-template-columns: 1fr; } }
+.pic {
+  position: relative; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden; cursor: crosshair;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12), 0 8px 20px rgba(0, 0, 0, 0.35);
+  -webkit-tap-highlight-color: transparent;
+}
+.pic canvas, .pic img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.hiddenPic { filter: blur(18px) brightness(0.5); }
+.tag {
+  position: absolute; left: 8px; top: 8px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px;
+  font-size: 12px; font-weight: 900; color: #fff; background: rgba(0, 0, 0, 0.45); pointer-events: none;
+}
+
+.marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.found { fill: none; stroke: #ff3b5c; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.9)); animation: ring .3s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes ring { from { transform: scale(1.6); opacity: 0; } }
+.answer { fill: none; stroke: #ffd666; stroke-dasharray: 14 10; filter: drop-shadow(0 0 3px #000); }
+
+/* 사망 화면 */
+.deadOverlay { box-shadow: inset 0 0 120px rgba(255, 30, 60, 0.55); }
+.deadCard { border: 1px solid rgba(232, 64, 87, 0.55); background: linear-gradient(180deg, #2a1418, #111111) !important; }
+.deadCard h3 { color: #ff5470; }
+.deadSub { margin: 0; font-size: 14px; color: rgba(238, 242, 248, 0.7); }
+.skull { font-size: 64px; line-height: 1; animation: shake .5s; }
+@keyframes shake { 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
+.miss path { stroke: #ff3b5c; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 2px #fff); }
+.miss text { fill: #ff3b5c; font: 900 18px system-ui, sans-serif; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.miss { animation: missFade .7s ease-out forwards; }
+@keyframes missFade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+
+.count, .banner {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  font-weight: 900; color: #fff; white-space: nowrap; text-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
+}
+.count { font-size: clamp(56px, 9vw, 110px); color: #ffd666; animation: count .7s ease-out; }
+@keyframes count { from { transform: translate(-50%, -50%) scale(1.6); opacity: 0.2; } }
+.banner { font-size: clamp(22px, 3.4vw, 38px); padding: 8px 18px; border-radius: 14px; background: rgba(0, 0, 0, 0.5); animation: pop .35s ease-out; }
+@keyframes pop { from { transform: translate(-50%, -50%) scale(0.6); opacity: 0; } }
+
+/* 결과 창은 그림 아래 정답이 보이게 살짝 투명 */
+.resultOverlay { background: rgba(8, 12, 20, 0.45) !important; backdrop-filter: none !important; }
+.score { background: linear-gradient(180deg, #ffffff, #ffd666); -webkit-background-clip: text; background-clip: text; }
+
+@media (pointer: coarse) { .hint { display: none; } }
+.hint { margin: 12px 0 0; font-size: 12px; color: rgba(238, 242, 248, 0.55); }
+.hint kbd {
+  display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px; text-align: center;
+  font: 700 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: #eef2f8;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-bottom-width: 2px;
+}
+
+.stats2 { grid-template-columns: repeat(2, 1fr) !important; }

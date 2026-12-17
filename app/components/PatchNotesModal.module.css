@@ -1,0 +1,49 @@
+/* 콘텐츠 패치 노트 팝업 (PatchNotesModal.tsx) */
+.overlay {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(0, 0, 0, 0.55); animation: fade 0.18s ease-out;
+}
+.modal {
+  width: min(520px, 100%); max-height: min(720px, calc(100svh - 32px)); display: flex; flex-direction: column;
+  border-radius: 18px; overflow: hidden; color: var(--text);
+  background:
+    radial-gradient(120% 70% at 0% 0%, color-mix(in srgb, #5383e8 14%, transparent), transparent 60%),
+    var(--card);
+  border: 1px solid color-mix(in srgb, #5383e8 30%, var(--border));
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.6);
+  animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.head { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; border-bottom: 1px solid var(--border); }
+.head h3 { margin: 0; font-size: 17px; font-weight: 800; }
+.badge {
+  font-size: 10.5px; font-weight: 900; letter-spacing: 0.8px; padding: 3px 8px; border-radius: 999px;
+  color: #fff; background: linear-gradient(135deg, #5383e8, #8a5cf6);
+}
+.date { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.x {
+  margin-left: auto; width: 32px; height: 32px; border: none; border-radius: 8px; cursor: pointer;
+  font-size: 22px; line-height: 1; color: var(--muted); background: transparent;
+}
+.x:hover { color: var(--text); background: rgba(var(--fg-rgb), 0.08); }
+
+.body { overflow-y: auto; padding: 6px 18px 12px; }
+.section { margin: 14px 0 8px; font-size: 12.5px; font-weight: 800; color: var(--muted); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.list li {
+  display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 12px;
+  background: rgba(var(--fg-rgb), 0.04); border: 1px solid rgba(var(--fg-rgb), 0.06);
+}
+.list b { display: block; font-size: 14px; margin-bottom: 2px; }
+.list p { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.icon { font-size: 20px; line-height: 1.2; flex: none; }
+
+.foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px 16px; border-top: 1px solid var(--border);
+}
+.foot button { min-width: 88px; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .overlay, .modal { animation: none; } }

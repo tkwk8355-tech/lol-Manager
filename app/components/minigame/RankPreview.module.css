@@ -1,0 +1,21 @@
+.more {
+  display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%;
+  min-height: 34px; margin-top: 6px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card-2); color: var(--muted);
+  font: inherit; font-size: 13px; font-weight: 700;
+  transition: color .15s, border-color .15s;
+}
+.more:hover { color: var(--text); border-color: color-mix(in srgb, var(--text) 25%, var(--border)); }
+.more svg { width: 15px; height: 15px; transition: transform .2s ease; }
+.more svg.up { transform: rotate(180deg); }
+
+.weekTag {
+  font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+  color: #c98a1b; background: color-mix(in srgb, #e0a94a 16%, transparent); white-space: nowrap;
+}
+.reward { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.rewardRule { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.lastWeek { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+.lastLabel { font-size: 12px; font-weight: 700; color: var(--muted); }
+.winner { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.winner em { font-style: normal; font-size: 11px; font-weight: 800; color: #c98a1b; }

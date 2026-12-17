@@ -1,0 +1,79 @@
+/* 상단 알림 띠: 헤더(60px, sticky) 바로 아래에 붙어서 같이 스크롤된다 */
+
+.bar {
+  position: sticky; top: 60px; z-index: 88;
+  display: flex; align-items: center; gap: 10px;
+  height: 36px; padding: 0 8px 0 16px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  font-size: 13px;
+  animation: barIn .2s ease-out;
+}
+@keyframes barIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+.label {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  font-weight: 800; color: var(--accent-text);
+}
+.label b { font-variant-numeric: tabular-nums; }
+.dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #2f9e5b;
+  box-shadow: 0 0 0 0 color-mix(in srgb, #2f9e5b 60%, transparent);
+  animation: pulse 1.6s ease-out infinite;
+}
+@keyframes pulse { to { box-shadow: 0 0 0 7px transparent; } }
+
+.viewport {
+  flex: 1; min-width: 0; overflow: hidden; height: 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+.track {
+  display: inline-flex; height: 100%;
+  animation-name: scroll; animation-timing-function: linear; animation-iteration-count: infinite;
+  will-change: transform;
+}
+.viewport:hover .track, .viewport:focus-within .track { animation-play-state: paused; }
+@keyframes scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+/* 방이 하나뿐이어도 띠를 다 채우고 끊김 없이 이어지게 한 벌이 화면 너비 이상 */
+.copy { display: flex; align-items: center; gap: 36px; min-width: 100vw; padding-right: 36px; flex-shrink: 0; }
+
+.item {
+  display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  color: var(--text); text-decoration: none;
+  padding: 3px 8px; border-radius: 6px;
+  transition: background .15s;
+}
+.item:hover { background: rgba(var(--fg-rgb), 0.07); }
+.item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.game { font-weight: 800; }
+.text { color: var(--muted); }
+.bet {
+  font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+  color: #c98a1b; background: color-mix(in srgb, #e0a94a 18%, transparent);
+}
+.go { font-weight: 700; color: var(--accent-text); }
+
+.close {
+  width: 28px; height: 28px; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: none; border: none; border-radius: 6px; color: var(--muted); cursor: pointer;
+}
+.close:hover { color: var(--text); background: rgba(var(--fg-rgb), 0.07); }
+.close svg { width: 16px; height: 16px; }
+
+@media (max-width: 960px) {
+  .bar { padding-left: 12px; }
+  .go { display: none; }
+}
+
+/* 움직임 줄이기: 흐르지 않고 손으로 넘겨 보기 */
+@media (prefers-reduced-motion: reduce) {
+  .bar, .dot { animation: none; }
+  .viewport { overflow-x: auto; scrollbar-width: none; -webkit-mask-image: none; mask-image: none; }
+  .viewport::-webkit-scrollbar { display: none; }
+  .track { animation: none; }
+  .copy { min-width: 0; }
+  .copy[aria-hidden] { display: none; }
+}

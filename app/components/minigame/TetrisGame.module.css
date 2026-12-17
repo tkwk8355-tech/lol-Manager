@@ -1,0 +1,48 @@
+/* 테트리스 전용 (공통 틀은 AimGame.module.css) */
+
+/* 브라우저 높이에 맞춰 최대한 크게 (보드 전체가 한 화면에 보이게) */
+.stage { max-width: max(440px, min(940px, calc((100vh - 170px) * 600 / 648))); width: 100%; margin: 0 auto; border-color: rgba(183, 166, 255, 0.28); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35), 0 0 0 4px rgba(183, 166, 255, 0.06); }
+.canvas { width: 100%; height: auto; display: block; aspect-ratio: 600 / 648; }
+.time { font-size: 48px; background: linear-gradient(180deg, #ffffff, #b7a6ff); -webkit-background-clip: text; background-clip: text; }
+
+.keys {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; margin: 4px 0 18px;
+  text-align: left; font-size: 13px; color: rgba(238, 242, 248, 0.75);
+}
+.keys span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.keys kbd, .hint kbd {
+  display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px; text-align: center;
+  font: 700 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: #eef2f8;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-bottom-width: 2px;
+}
+.hint { margin: 12px 0 0; font-size: 12px; color: rgba(238, 242, 248, 0.55); }
+
+.settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; padding: 14px 16px; }
+.settings label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.settings label span { display: flex; flex-direction: column; font-weight: 700; }
+.settings small { font-weight: 500; color: var(--muted); font-size: 11px; }
+.settings input {
+  width: 72px; height: 34px; padding: 0 8px; border-radius: 8px; text-align: right;
+  border: 1px solid var(--border); background: var(--card-2); color: var(--text); font: inherit; font-variant-numeric: tabular-nums;
+}
+.settings em { font-style: normal; color: var(--muted); font-size: 12px; }
+
+.headBtns { display: flex; gap: 8px; }
+
+/* 키 설정 (회전 · 홀드 키 바꾸기) */
+.keyBinds { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.keyHead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.keyRow { display: grid; grid-template-columns: 96px 120px 120px; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.keySlot {
+  height: 34px; padding: 0 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); border-bottom-width: 2px; background: var(--card-2); color: var(--text);
+  font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.keySlot:hover { border-color: rgba(183, 166, 255, 0.6); }
+.emptySlot { color: var(--muted); font-weight: 500; }
+.capturing { border-color: #b7a6ff; background: rgba(183, 166, 255, 0.16); color: #b7a6ff; animation: keyPulse 1s ease-in-out infinite; }
+@keyframes keyPulse { 50% { box-shadow: 0 0 0 3px rgba(183, 166, 255, 0.25); } }
+@media (prefers-reduced-motion: reduce) { .capturing { animation: none; } }
+.keyPresets { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.keyNote { margin: 0; font-size: 12px; color: #ffd166; }
