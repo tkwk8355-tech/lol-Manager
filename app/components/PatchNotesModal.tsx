@@ -20,7 +20,7 @@ type Note = { icon: string; title: string; lines: string[] };
 // 항목마다 설명은 한 줄로 짧게 쓴다
 const TODAY_NOTES: Note[] = [
   { icon: "🍉", title: "과일 합치기 긴 판 기록 저장", lines: ["90분 넘게 이어진 판도 이제 기록이 저장돼요."] },
-  { icon: "🔍", title: "틀린그림 찾기 그림 추가", lines: ["새 그림 40장 추가, 다른 곳이 1~2개뿐인 그림은 빼고 찾은 곳 재클릭은 헛클릭 아님."] },
+  { icon: "🔍", title: "틀린그림 찾기 그림 추가", lines: ["새 그림 추가, 모든 그림이 5곳 찾기로 통일되고 기록은 새로 시작해요."] },
 ];
 
 const HIDE_KEY = `patch-notes-hidden-${PATCH_DATE}-r${PATCH_REV}`;

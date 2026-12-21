@@ -403,8 +403,8 @@ const MIN_HALF = 22;
 export type SpotBox = { x: number; y: number; w: number; h: number };
 export type SpotPhotoRound = { photo: SpotPhoto; diffs: SpotBox[]; need: number };
 
-/** 다른 곳이 이보다 적은 그림은 너무 쉬워서 게임에 안 나온다 (파일·정답은 그대로 둠) */
-export const SPOT_MIN_DIFFS = 3;
+/** 다른 곳이 5곳 미만인 그림은 안 나온다 → 모든 그림이 5곳 찾기로 같다 (파일·정답은 그대로 둠) */
+export const SPOT_MIN_DIFFS = 5;
 /** 게임에 나오는 그림 목록 */
 export const SPOT_POOL: SpotPhoto[] = SPOT_PHOTOS.filter(p => p.diffs.length >= SPOT_MIN_DIFFS);
 

@@ -2597,3 +2597,16 @@ fix(spot): 다른 곳이 3개 미만인 그림은 게임에 안 나오게
 
 [변경 파일]
 - lib/spotShared.ts, app/api/minigame/spot/route.ts, app/components/PatchNotesModal.tsx
+
+--------------------------------------------------
+[106] 틀린그림 찾기 5곳 이상 그림만 출제  (2026-12-22)
+--------------------------------------------------
+[커밋 메시지]
+fix(spot): 다른 곳이 5곳 이상인 그림만 나오게 (모든 그림 5곳 찾기로 통일)
+
+- SPOT_MIN_DIFFS 3 → 5: 106장 중 90장이 나옴 (1곳 7장, 3곳 2장, 4곳 7장 제외)
+- 그림마다 찾아야 하는 수가 5곳으로 같아져 기록 비교가 공평해짐
+- 기존 기록은 기준이 달라서 초기화 필요 (DELETE FROM spot_records, 운영자가 직접 실행)
+
+[변경 파일]
+- lib/spotShared.ts, app/components/PatchNotesModal.tsx
