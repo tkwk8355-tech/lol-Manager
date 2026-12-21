@@ -18,8 +18,8 @@ export const DROP_COOLDOWN = 36; // 다음 과일을 떨어뜨릴 수 있을 때
 export const OVER_GRACE = 70; // 막 떨어뜨리거나 합쳐진 과일은 이만큼은 점선 위에 있어도 봐준다
 export const OVER_LIMIT = 120; // 점선 위에 2초 넘게 있으면 게임 오버
 export const COUNTDOWN_MS = 1_400;
-export const MAX_TICKS = 90 * 60 * TICK_HZ; // 90분 넘는 기록은 받지 않는다
-export const MAX_DROPS = 6_000;
+export const MAX_TICKS = 6 * 60 * 60 * TICK_HZ; // 6시간 넘는 기록은 받지 않는다 (사실상 시간 제한 없음)
+export const MAX_DROPS = 30_000;
 export const SPAWN_LEVELS = 5; // 체리 ~ 감
 
 export const FRUITS = [
