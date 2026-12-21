@@ -432,6 +432,12 @@ export const hitBox = (diffs: SpotBox[], found: Set<number>, x: number, y: numbe
   return best;
 };
 
+/** 이미 찾은 곳을 다시 누른 클릭인지 — 헛클릭으로 세지 않는다 */
+export const inFoundBox = (diffs: SpotBox[], found: Set<number>, x: number, y: number) =>
+  diffs.some((d, i) => found.has(i)
+    && Math.abs(x - d.x) <= Math.max(d.w / 2, MIN_HALF) + SPOT_PHOTO_TOLERANCE
+    && Math.abs(y - d.y) <= Math.max(d.h / 2, MIN_HALF) + SPOT_PHOTO_TOLERANCE);
+
 /**
  * 서버 확인용: 라운드마다 클릭을 처음부터 따라가 찾아야 할 곳(최대 5군데)을 다 찾았는지.
  * rounds[r] = [[x, y], ...] (클릭 순서대로, 그림 픽셀 좌표). 맞으면 { misses, finds }, 아니면 null
@@ -448,7 +454,7 @@ export const replaySpot = (seed: number, rounds: unknown): { misses: number; fin
       if (!Array.isArray(c) || typeof c[0] !== "number" || typeof c[1] !== "number") return null;
       if (found.size >= need) return null; // 다 찾은 뒤의 클릭은 있을 수 없다
       const hit = hitBox(diffs, found, c[0], c[1]);
-      if (hit >= 0) found.add(hit); else if (++misses >= SPOT_MAX_MISS) return null; // 사망한 판은 기록 없음
+      if (hit >= 0) found.add(hit); else if (inFoundBox(diffs, found, c[0], c[1])) continue; else if (++misses >= SPOT_MAX_MISS) return null; // 사망한 판은 기록 없음
     }
     if (found.size < need) return null;
     finds += need;

@@ -15,7 +15,7 @@ import styles from "./SpotGame.module.css";
 import TimeRankPanel, { fmtRecord } from "./TimeRankPanel";
 import {
   SPOT_COUNTDOWN_MS, SPOT_MAX_FIND, SPOT_MAX_MISS, SPOT_ROUNDS,
-  hitBox, makePhotoRound, type SpotPhotoRound,
+  hitBox, inFoundBox, makePhotoRound, type SpotPhotoRound,
 } from "@/lib/spotShared";
 import { setSoundEnabled, sfx, unlockAudio } from "./tetrisSound";
 
@@ -159,8 +159,9 @@ export default function SpotGame() {
     const { w, h } = g.data.photo;
     const x = Math.round(((e.clientX - rect.left) / rect.width) * w * 10) / 10;
     const y = Math.round(((e.clientY - rect.top) / rect.height) * h * 10) / 10;
-    g.clicks[g.round].push([x, y]);
     const hit = hitBox(g.data.diffs, g.found, x, y);
+    if (hit < 0 && inFoundBox(g.data.diffs, g.found, x, y)) return; // 이미 찾은 곳은 다시 눌러도 헛클릭 아님
+    g.clicks[g.round].push([x, y]);
     if (hit < 0) {
       g.misses++;
       const id = ++idRef.current;
