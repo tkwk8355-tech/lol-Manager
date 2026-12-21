@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { saveTimeRecord, timeRankingResponse } from "@/lib/timeRank";
-import { SPOT_COUNTDOWN_MS, SPOT_ENABLED, SPOT_ROUNDS, replaySpot } from "@/lib/spotShared";
-import { SPOT_PHOTOS } from "@/lib/spotPhotos";
+import { SPOT_COUNTDOWN_MS, SPOT_ENABLED, SPOT_POOL, SPOT_ROUNDS, replaySpot } from "@/lib/spotShared";
 
 // =============================================================
 // 미니게임: 틀린그림 찾기 — 기록 저장 + 랭킹 (시간이 짧을수록 위)
@@ -34,7 +33,7 @@ export async function POST(req: NextRequest) {
   if (!body) return NextResponse.json({ error: "잘못된 요청" }, { status: 400 });
 
   if (body.action === "start") {
-    if (!SPOT_ENABLED || SPOT_PHOTOS.length < SPOT_ROUNDS) return NextResponse.json({ error: "틀린그림 찾기는 준비 중이에요." }, { status: 403 });
+    if (!SPOT_ENABLED || SPOT_POOL.length < SPOT_ROUNDS) return NextResponse.json({ error: "틀린그림 찾기는 준비 중이에요." }, { status: 403 });
     const seed = (Math.random() * 0x7fffffff) | 0;
     starts.set(userId, { at: Date.now(), seed });
     return NextResponse.json({ seed });

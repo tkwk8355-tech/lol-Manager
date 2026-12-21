@@ -2583,3 +2583,17 @@ feat: 틀린그림 찾기 새 그림 40장 추가, 이미 찾은 곳 재클릭�
 - lib/spotPhotos.ts, lib/spotShared.ts, app/components/minigame/SpotGame.tsx
 - public/spot/p68~p107 (a·b webp)
 - app/components/PatchNotesModal.tsx
+
+--------------------------------------------------
+[105] 틀린그림 찾기 다른 곳이 너무 적은 그림 제외  (2026-12-22)
+--------------------------------------------------
+[커밋 메시지]
+fix(spot): 다른 곳이 3개 미만인 그림은 게임에 안 나오게
+
+- 원본 그림 자체가 다른 곳이 1개뿐인 7장(p09, p11~p16)이 섞여 나와 1개만 찾으면 끝나던 문제
+- SPOT_MIN_DIFFS = 3, SPOT_POOL(3개 이상인 그림만)에서 시드로 고름 → 화면·서버 재검증 같은 목록 사용 (106장 중 99장)
+- 그림 파일과 정답 데이터는 그대로 둠
+- 패치 노트(2026-12-22) 갱신
+
+[변경 파일]
+- lib/spotShared.ts, app/api/minigame/spot/route.ts, app/components/PatchNotesModal.tsx

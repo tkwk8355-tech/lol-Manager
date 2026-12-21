@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import styles from "./PatchNotesModal.module.css";
 
-export const PATCH_DATE = "2026-12-21";
+export const PATCH_DATE = "2026-12-22";
 /** 같은 날 내용을 고쳐서 '다시 보지 않기' 한 사람에게도 다시 보여야 할 때 숫자를 올린다 */
 const PATCH_REV = 1;
 
@@ -20,7 +20,7 @@ type Note = { icon: string; title: string; lines: string[] };
 // 항목마다 설명은 한 줄로 짧게 쓴다
 const TODAY_NOTES: Note[] = [
   { icon: "🍉", title: "과일 합치기 긴 판 기록 저장", lines: ["90분 넘게 이어진 판도 이제 기록이 저장돼요."] },
-  { icon: "🔍", title: "틀린그림 찾기 그림 추가", lines: ["새 그림 40장이 들어왔고, 이미 찾은 곳을 다시 눌러도 헛클릭으로 안 세요."] },
+  { icon: "🔍", title: "틀린그림 찾기 그림 추가", lines: ["새 그림 40장 추가, 다른 곳이 1~2개뿐인 그림은 빼고 찾은 곳 재클릭은 헛클릭 아님."] },
 ];
 
 const HIDE_KEY = `patch-notes-hidden-${PATCH_DATE}-r${PATCH_REV}`;

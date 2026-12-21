@@ -403,17 +403,22 @@ const MIN_HALF = 22;
 export type SpotBox = { x: number; y: number; w: number; h: number };
 export type SpotPhotoRound = { photo: SpotPhoto; diffs: SpotBox[]; need: number };
 
+/** 다른 곳이 이보다 적은 그림은 너무 쉬워서 게임에 안 나온다 (파일·정답은 그대로 둠) */
+export const SPOT_MIN_DIFFS = 3;
+/** 게임에 나오는 그림 목록 */
+export const SPOT_POOL: SpotPhoto[] = SPOT_PHOTOS.filter(p => p.diffs.length >= SPOT_MIN_DIFFS);
+
 /** 한 판(시드)의 라운드별 그림 순서: 겹치지 않게 섞어서 앞에서부터 */
 export const photoOrder = (seed: number): number[] => {
   const rng = makeRng(mix(seed, 9_173));
-  const order = SPOT_PHOTOS.map((_, i) => i);
+  const order = SPOT_POOL.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) { const j = rng.int(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
   return order;
 };
 
 export const makePhotoRound = (seed: number, round: number): SpotPhotoRound => {
   const order = photoOrder(seed);
-  const photo = SPOT_PHOTOS[order[round % order.length]];
+  const photo = SPOT_POOL[order[round % order.length]];
   const diffs = photo.diffs.map(([x, y, w, h]) => ({ x, y, w, h }));
   return { photo, diffs, need: Math.min(SPOT_MAX_FIND, diffs.length) };
 };
