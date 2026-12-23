@@ -334,9 +334,9 @@ const drawWalls = (ctx: CanvasRenderingContext2D, wpKey: string) => {
 };
 
 /** 코드 그림으로 바닥 윗면 그리기 (무늬까지). PNG 뽑기 · PNG 없을 때 */
-const drawFloorSurface = (ctx: CanvasRenderingContext2D, flKey: string) => {
+const drawFloorSurface = (ctx: CanvasRenderingContext2D, flKey: string, outline = true) => {
   const st = FLOORS[flKey] ?? FLOORS.fl_wood;
-  fillPoly(ctx, [[0, 0, 0], [N, 0, 0], [N, N, 0], [0, N, 0]], st.a);
+  fillPoly(ctx, [[0, 0, 0], [N, 0, 0], [N, N, 0], [0, N, 0]], st.a, outline ? LINE : null);
   ctx.save();
   polyPath(ctx, [[0, 0, 0], [N, 0, 0], [N, N, 0], [0, N, 0]].map(p => iso(...(p as V3))));
   ctx.clip();
@@ -399,7 +399,7 @@ const drawFloorSurface = (ctx: CanvasRenderingContext2D, flKey: string) => {
 };
 
 /** 바닥재 PNG를 바닥 윗면에 깔기 */
-const drawFloorImage = (ctx: CanvasRenderingContext2D, img: HTMLImageElement) => {
+const drawFloorImage = (ctx: CanvasRenderingContext2D, img: HTMLImageElement, outline = true) => {
   const o = iso(0, 0);
   ctx.save();
   ctx.transform(TW / 2 / IMG_PX, TH / 2 / IMG_PX, -TW / 2 / IMG_PX, TH / 2 / IMG_PX, o.x, o.y);
@@ -410,22 +410,24 @@ const drawFloorImage = (ctx: CanvasRenderingContext2D, img: HTMLImageElement) =>
     for (let x = 0; x < N * IMG_PX; x += img.naturalWidth) for (let y = 0; y < N * IMG_PX; y += img.naturalHeight) ctx.drawImage(img, x, y);
   }
   ctx.restore();
-  fillPoly(ctx, [[0, 0, 0], [N, 0, 0], [N, N, 0], [0, N, 0]], "rgba(0,0,0,0)");
+  if (outline) fillPoly(ctx, [[0, 0, 0], [N, 0, 0], [N, N, 0], [0, N, 0]], "rgba(0,0,0,0)");
 };
 
-const drawFloor = (ctx: CanvasRenderingContext2D, flKey: string) => {
+/** cell = 집 전체 보기의 방 (이웃 방과 이어지게 테두리 · 가려진 단면을 빼고, 그늘은 벽이 있는 데만) */
+const drawFloor = (ctx: CanvasRenderingContext2D, flKey: string, cell?: HouseCell) => {
   const img = readyImage(`/flooring/${flKey}.png`);
   const edge = img ? avgColor(img, (FLOORS[flKey] ?? FLOORS.fl_wood).a) : (FLOORS[flKey] ?? FLOORS.fl_wood).a;
   // 바닥 두께 (앞 단면)
-  fillPoly(ctx, [[0, N, 0], [N, N, 0], [N, N, -0.35], [0, N, -0.35]], shade(edge, -0.3));
-  fillPoly(ctx, [[N, 0, 0], [N, N, 0], [N, N, -0.35], [N, 0, -0.35]], shade(edge, -0.42));
-  if (img) drawFloorImage(ctx, img);
-  else drawFloorSurface(ctx, flKey);
+  if (!cell?.joinY) fillPoly(ctx, [[0, N, 0], [N, N, 0], [N, N, -0.35], [0, N, -0.35]], shade(edge, -0.3));
+  if (!cell?.joinX) fillPoly(ctx, [[N, 0, 0], [N, N, 0], [N, N, -0.35], [N, 0, -0.35]], shade(edge, -0.42));
+  if (img) drawFloorImage(ctx, img, !cell);
+  else drawFloorSurface(ctx, flKey, !cell);
   // 벽과 닿는 그늘
+  const l = cell ? cell.wallL : N, r = cell ? cell.wallR : N;
   ctx.save();
   ctx.globalAlpha = 0.18;
-  fillPoly(ctx, [[0, 0, 0], [0.5, 0, 0], [0.5, N, 0], [0, N, 0]], "#3a2a1c", null);
-  fillPoly(ctx, [[0, 0, 0], [N, 0, 0], [N, 0.5, 0], [0, 0.5, 0]], "#3a2a1c", null);
+  if (l) fillPoly(ctx, [[0, 0, 0], [0.5, 0, 0], [0.5, l, 0], [0, l, 0]], "#3a2a1c", null);
+  if (r) fillPoly(ctx, [[0, 0, 0], [r, 0, 0], [r, 0.5, 0], [0, 0.5, 0]], "#3a2a1c", null);
   ctx.restore();
 };
 
@@ -717,6 +719,27 @@ export type DrawOpts = {
   hover?: number;
 };
 
+/** 가구 전부를 뒤에서 앞 순서로 그린다 (철창은 안의 인형 위에 앞 창살을 덧그린다) */
+const drawItems = (ctx: CanvasRenderingContext2D, items: Placement[], hover = -1, alphaOf: (i: number) => number = () => 1) => {
+  let cage = -1; // 지금 인형을 넣고 있는 철창
+  const closeCage = () => {
+    if (cage < 0) return;
+    ctx.save(); ctx.globalAlpha = alphaOf(cage);
+    drawCageFront(ctx, items[cage] as FloorPlacement);
+    ctx.restore();
+    cage = -1;
+  };
+  for (const i of drawOrder(items)) {
+    if (cage >= 0 && !isInsideCage(items[i], items[cage])) closeCage();
+    ctx.save();
+    ctx.globalAlpha = alphaOf(i);
+    drawItem(ctx, items[i], i === hover);
+    ctx.restore();
+    if (CATALOG_MAP[items[i].k]?.cage) cage = i;
+  }
+  closeCage();
+};
+
 export const drawRoom = (ctx: CanvasRenderingContext2D, room: RoomData, opts: DrawOpts = {}) => {
   ctx.clearRect(0, 0, ROOM_W, ROOM_H);
   setSize(room.size);
@@ -746,24 +769,7 @@ export const drawRoom = (ctx: CanvasRenderingContext2D, room: RoomData, opts: Dr
       opts.ghost.ok ? "rgba(80,200,120,0.35)" : "rgba(255,90,90,0.4)", opts.ghost.ok ? "rgba(40,150,80,0.9)" : "rgba(200,40,40,0.9)", 1.5);
   }
 
-  let cage = -1; // 지금 인형을 넣고 있는 철창
-  const alphaOf = (i: number) => (i === ghostIndex ? (opts.ghost!.ok ? 0.85 : 0.55) : 1);
-  const closeCage = () => {
-    if (cage < 0) return;
-    ctx.save(); ctx.globalAlpha = alphaOf(cage);
-    drawCageFront(ctx, items[cage] as FloorPlacement);
-    ctx.restore();
-    cage = -1;
-  };
-  for (const i of drawOrder(items)) {
-    if (cage >= 0 && !isInsideCage(items[i], items[cage])) closeCage();
-    ctx.save();
-    ctx.globalAlpha = alphaOf(i);
-    drawItem(ctx, items[i], i === opts.hover);
-    ctx.restore();
-    if (CATALOG_MAP[items[i].k]?.cage) cage = i;
-  }
-  closeCage();
+  drawItems(ctx, items, opts.hover, i => (i === ghostIndex ? (opts.ghost!.ok ? 0.85 : 0.55) : 1));
 
   // 선택 테두리
   const sel = opts.ghost ? ghostIndex : opts.selected ?? -1;
@@ -779,7 +785,6 @@ export const drawRoom = (ctx: CanvasRenderingContext2D, room: RoomData, opts: Dr
   }
   ctx.restore(); // 축소 원래대로
 };
-
 /** 상점 미리보기용: 가구 하나만 가운데에 그린다 */
 export const drawItemPreview = (ctx: CanvasRenderingContext2D, key: string, size: number) => {
   const c = CATALOG_MAP[key];
@@ -817,5 +822,141 @@ export const drawSurfacePreview = (ctx: CanvasRenderingContext2D, key: string, s
   ctx.translate(size / 2, size / 2); ctx.scale(s, s); ctx.translate(-ROOM_W / 2, -ROOM_H / 2);
   drawWalls(ctx, c?.cat === "wallpaper" ? key : "wp_cream");
   drawFloor(ctx, c?.cat === "flooring" ? key : "fl_wood");
+  ctx.restore();
+};
+
+// ------------------------------ 집 전체 보기 ------------------------------
+// 방(최대 4개)을 2 × 2로 붙여 집 한 채처럼 그린다. 캔버스 크기는 방 하나일 때와 같다 (ROOM_W × ROOM_H).
+// - 네 방의 모서리가 집 한가운데(0, 0)에서 만난다: 메인 = 뒤, 방 2 = 오른쪽, 방 3 = 왼쪽, 방 4 = 앞
+//   → 방 크기가 달라도 늘 붙어 있고, 남는 자리는 바깥쪽 잔디 마당이 된다
+// - 방 사이에는 벽이 없다 (한 공간처럼 이어진다). 바깥쪽 뒷벽만 그리고, 없는 벽의 장식과 문 · 출구 발판은 여기서는 그리지 않는다
+const YARD = 1.5; // 집 둘레 마당 (칸)
+const GROUND_Z = -0.35; // 마당 높이 (방 바닥 두께만큼 아래)
+
+/** wallL · wallR = 벽 길이 (뒤쪽 모서리부터 몇 칸, 0 = 벽 없음). joinX · joinY = 앞쪽 변이 옆방 바닥으로 다 이어지는지 */
+type HouseCell = { x: number; y: number; size: number; wallL: number; wallR: number; joinX: boolean; joinY: boolean };
+const houseCells = (rooms: RoomData[]): HouseCell[] => {
+  const s = rooms.slice(0, 4).map(r => clampRoomSize(r.size));
+  const covers = (i: number, by: number) => s[by] !== undefined && s[by] >= s[i];
+  // 방 2 · 3이 메인 방보다 크면 메인 방 뒤로 튀어나온 만큼은 바깥벽이다. 방 4는 앞쪽이라 벽을 세우면 다른 방을 가려서 없다
+  const all: HouseCell[] = [
+    { x: -s[0], y: -s[0], size: s[0], wallL: s[0], wallR: s[0], joinX: covers(0, 1), joinY: covers(0, 2) },
+    { x: 0, y: -s[1], size: s[1], wallL: Math.max(0, s[1] - s[0]), wallR: s[1], joinX: false, joinY: covers(1, 3) },
+    { x: -s[2], y: 0, size: s[2], wallL: s[2], wallR: Math.max(0, s[2] - s[0]), joinX: covers(2, 3), joinY: false },
+    { x: 0, y: 0, size: s[3], wallL: 0, wallR: 0, joinX: false, joinY: false },
+  ];
+  return all.slice(0, s.length);
+};
+
+/** 집 가운데 기준 화면 좌표 */
+const housePt = (x: number, y: number, z = 0) => ({ x: (x - y) * (TW / 2), y: (x + y) * (TH / 2) - z * ZS });
+
+/** 마당 범위와, 집이 캔버스에 꽉 차게 맞추는 비율 */
+const houseFit = (cells: HouseCell[]) => {
+  const x0 = Math.min(...cells.map(c => c.x)) - YARD, x1 = Math.max(...cells.map(c => c.x + c.size)) + YARD;
+  const y0 = Math.min(...cells.map(c => c.y)) - YARD, y1 = Math.max(...cells.map(c => c.y + c.size)) + YARD;
+  const left = housePt(x0, y1).x, right = housePt(x1, y0).x;
+  const top = Math.min(housePt(x0, y0).y, ...cells.map(c => housePt(c.x, c.y, WH + 0.2).y)), bottom = housePt(x1, y1, GROUND_Z - 0.4).y;
+  const m = 12;
+  const k = Math.min((ROOM_W - m * 2) / (right - left), (ROOM_H - m * 2) / (bottom - top));
+  return { x0, x1, y0, y1, k, dx: ROOM_W / 2 - ((left + right) / 2) * k, dy: ROOM_H / 2 - ((top + bottom) / 2) * k };
+};
+
+/** 집 전체 보기에서 캔버스 좌표에 있는 방 번호 (바닥이나 벽, 없으면 -1) */
+export const hitHouse = (rooms: RoomData[], sx: number, sy: number) => {
+  const cells = houseCells(rooms), f = houseFit(cells);
+  const x = (sx - f.dx) / f.k, y = (sy - f.dy) / f.k;
+  for (let i = cells.length - 1; i >= 0; i--) {
+    const c = cells[i], e = c.size;
+    const faces: V3[][] = [
+      [[0, 0, 0], [e, 0, 0], [e, e, 0], [0, e, 0]],
+      [[0, 0, 0], [0, c.wallL, 0], [0, c.wallL, WH], [0, 0, WH]],
+      [[0, 0, 0], [c.wallR, 0, 0], [c.wallR, 0, WH], [0, 0, WH]],
+    ];
+    if (faces.some(face => inPoly(x, y, face.map(([a, b, z]) => housePt(c.x + a, c.y + b, z))))) return i;
+  }
+  return -1;
+};
+
+/** 집의 바깥벽 (방마다 wallL · wallR 길이만큼) */
+const drawHouseWalls = (ctx: CanvasRenderingContext2D, wpKey: string, c: HouseCell) => {
+  const cap = "#f4efe8", edge = "#d9d0c4";
+  const img = readyImage(`/wallpaper/${wpKey}.png`);
+  const leftImg = readyImage(`/wallpaper/${wpKey}_L.png`);
+  for (const wall of ["L", "R"] as const) {
+    const len = wall === "L" ? c.wallL : c.wallR;
+    if (!len) continue;
+    // u = 벽을 따라, t = 벽 바깥쪽으로 들어간 깊이
+    const P = (u: number, t: number, z: number): V3 => (wall === "L" ? [-t, u, z] : [u, -t, z]);
+    ctx.save();
+    polyPath(ctx, [P(0, 0, 0), P(len, 0, 0), P(len, 0, WH), P(0, 0, WH)].map(p => iso(...p)));
+    ctx.clip();
+    if (img) drawWallImage(ctx, wall, wall === "L" ? leftImg ?? img : img, wall === "L" && !leftImg);
+    else drawWallFaces(ctx, wpKey);
+    ctx.restore();
+    const back = (wall === "L" ? c.wallR : c.wallL) ? -T : 0; // 두 벽이 만나면 뒤쪽 모서리까지
+    fillPoly(ctx, [P(0, 0, WH), P(len, 0, WH), P(len, T, WH), P(back, T, WH)], cap);
+    // 앞쪽 끝 단면: 옆방으로 이어지면 안 보인다
+    if (len === c.size && !(wall === "L" ? c.joinY : c.joinX)) fillPoly(ctx, [P(len, 0, 0), P(len, 0, WH), P(len, T, WH), P(len, T, 0)], wall === "L" ? edge : shade(edge, -0.1));
+  }
+};
+
+const drawYard = (ctx: CanvasRenderingContext2D, f: ReturnType<typeof houseFit>) => {
+  const poly = (pts: V3[], fill: string) => { polyPath(ctx, pts.map(p => housePt(...p))); ctx.fillStyle = fill; ctx.fill(); };
+  const { x0, x1, y0, y1 } = f, z = GROUND_Z, low = z - 0.4;
+  poly([[x0, y1, z], [x1, y1, z], [x1, y1, low], [x0, y1, low]], "#7a5a3c");
+  poly([[x1, y0, z], [x1, y1, z], [x1, y1, low], [x1, y0, low]], "#664a30");
+  poly([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], "#8fcf6e");
+  const spot = (i: number) => housePt(x0 + 0.2 + rand(i) * (x1 - x0 - 0.4), y0 + 0.2 + rand(i + 300) * (y1 - y0 - 0.4), z);
+  ctx.strokeStyle = "rgba(60,130,50,0.5)"; ctx.lineWidth = 1.6;
+  const n = Math.round((x1 - x0) * (y1 - y0) * 1.4);
+  for (let i = 0; i < n; i++) {
+    const p = spot(i);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 2.5, p.y - 6); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 2.5, p.y - 6); ctx.stroke();
+  }
+  const petals = ["#ffffff", "#ffe066", "#ffb3c6"];
+  for (let i = 0; i < n / 8; i++) {
+    const p = spot(i + 5000);
+    ctx.fillStyle = petals[i % 3];
+    for (const [dx, dy] of [[-3, 0], [3, 0], [0, -2.4], [0, 2.4]]) { ctx.beginPath(); ctx.arc(p.x + dx, p.y + dy, 2.6, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = "#f4a261"; ctx.beginPath(); ctx.arc(p.x, p.y, 1.9, 0, Math.PI * 2); ctx.fill();
+  }
+};
+
+/** 집 전체 그리기. hover = 마우스가 올라간 방 번호 */
+export const drawHouse = (ctx: CanvasRenderingContext2D, rooms: RoomData[], hover = -1) => {
+  const cells = houseCells(rooms), f = houseFit(cells);
+  ctx.clearRect(0, 0, ROOM_W, ROOM_H);
+  ctx.save();
+  ctx.translate(f.dx, f.dy);
+  ctx.scale(f.k, f.k);
+  drawYard(ctx, f);
+  cells.forEach((c, i) => {
+    const room = rooms[i], at = housePt(c.x, c.y);
+    ctx.save();
+    setSize(c.size);
+    ctx.translate(at.x - OX, at.y - OY); // 방 그리기 좌표(iso)의 뒤쪽 모서리를 집 안 자리로
+    drawHouseWalls(ctx, room.wallpaper, c);
+    drawFloor(ctx, room.flooring, c);
+    if (i === hover) fillPoly(ctx, [[0, 0, 0], [N, 0, 0], [N, N, 0], [0, N, 0]], "rgba(255,255,255,0.28)", "#3d8bff", 5);
+    drawItems(ctx, room.items.filter(p => !isDoor(p) && (!isWallPlacement(p) || p.u + (CATALOG_MAP[p.k]?.w ?? 1) <= (p.wall === "L" ? c.wallL : c.wallR))));
+    ctx.restore();
+  });
+  ctx.restore();
+
+  // 방 이름표: 가구를 덜 가리게 각 방의 바깥쪽 모서리에 (글자 크기는 늘 같다)
+  ctx.save();
+  ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  cells.forEach((c, i) => {
+    const e = c.size;
+    const p = [housePt(c.x, c.y, WH), housePt(c.x + e, c.y), housePt(c.x, c.y + e), housePt(c.x + e, c.y + e)][i];
+    const text = i === 0 ? "메인 방" : `방 ${i + 1}`;
+    const w = ctx.measureText(text).width + 18, h = 22;
+    const x = Math.max(w / 2 + 4, Math.min(ROOM_W - w / 2 - 4, p.x * f.k + f.dx));
+    const y = Math.max(h / 2 + 4, Math.min(ROOM_H - h / 2 - 4, p.y * f.k + f.dy + (i === 0 ? -4 : 8)));
+    ctx.fillStyle = i === hover ? "#3d8bff" : "#fffaf0"; ctx.strokeStyle = LINE; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 11); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = i === hover ? "#ffffff" : "#5a3e2b"; ctx.fillText(text, x, y + 0.5);
+  });
   ctx.restore();
 };

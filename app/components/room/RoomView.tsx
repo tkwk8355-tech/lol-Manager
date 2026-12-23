@@ -1,26 +1,31 @@
 "use client";
 
 // 방 보기 전용 캔버스 (프로필 팝업 · 놀러가기에서 사용). 꾸미기는 RoomEditor.
-// rooms(메인 + 옆방)를 넘기면 문을 눌러 그 방으로 넘어갈 수 있다. 넘어갈 때 살짝 어두워졌다 밝아진다.
+// rooms(메인 + 옆방)가 2개 이상이면 집 전체 보기(HouseView)가 먼저 나오고, 방을 누르면 들어간다. 안에서는 문을 눌러 그 방으로 넘어갈 수 있다. 넘어갈 때 살짝 어두워졌다 밝아진다.
 
 import { useEffect, useRef, useState } from "react";
 import { isDoor, type RoomData } from "@/lib/roomShared";
+import HouseView from "./HouseView";
 import { ROOM_H, ROOM_W, drawRoom, hitItem } from "./roomRender";
 import { useSpritesVersion } from "./useSpritesVersion";
 
 const FADE_MS = 180;
+const HOUSE = -1; // index가 이 값이면 집 전체 보기
+
+const PILL: React.CSSProperties = { padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: "rgba(0,0,0,0.55)", color: "#fff" };
 
 export default function RoomView({ room, rooms, className }: { room: RoomData; rooms?: RoomData[]; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const list = rooms && rooms.length ? rooms : [room];
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(list.length > 1 ? HOUSE : 0);
   const [hover, setHover] = useState(-1);
   const spritesVersion = useSpritesVersion();
   const [fading, setFading] = useState(false);
-  const shown = list[Math.min(index, list.length - 1)];
+  const house = index === HOUSE && list.length > 1;
+  const shown = list[Math.max(0, Math.min(index, list.length - 1))];
 
-  // 다른 사람 방으로 바뀌면 메인 방부터
-  useEffect(() => { setIndex(0); setHover(-1); }, [rooms, room]);
+  // 다른 사람 방으로 바뀌면 집 전체(방이 하나면 그 방)부터
+  useEffect(() => { setIndex(rooms && rooms.length > 1 ? HOUSE : 0); setHover(-1); }, [rooms, room]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -39,7 +44,7 @@ export default function RoomView({ room, rooms, className }: { room: RoomData; r
     const ro = new ResizeObserver(paint);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [shown, hover, spritesVersion]);
+  }, [shown, hover, spritesVersion, house]);
 
   /** 마우스 위치에 있는 문 번호 (없으면 -1) */
   const doorAt = (e: React.MouseEvent<HTMLCanvasElement>) => { // 포인터 이동 · 클릭 둘 다
@@ -61,7 +66,11 @@ export default function RoomView({ room, rooms, className }: { room: RoomData; r
 
   return (
     <div style={{ position: "relative" }}>
-      <canvas
+      {house ? (
+        <div style={{ opacity: fading ? 0.15 : 1, transition: `opacity ${FADE_MS}ms ease` }}>
+          <HouseView rooms={list} onEnter={go} className={className} />
+        </div>
+      ) : <canvas
         ref={ref}
         className={className}
         onPointerMove={e => setHover(doorAt(e))}
@@ -76,16 +85,18 @@ export default function RoomView({ room, rooms, className }: { room: RoomData; r
           cursor: hover >= 0 ? "pointer" : undefined,
           opacity: fading ? 0.15 : 1, transition: `opacity ${FADE_MS}ms ease`,
         }}
-      />
+      />}
       {list.length > 1 && (
-        <span
-          style={{
-            position: "absolute", left: 8, top: 8, padding: "3px 8px", borderRadius: 999, fontSize: 12, fontWeight: 700,
-            background: "rgba(0,0,0,0.45)", color: "#fff", pointerEvents: "none",
-          }}
-        >
-          🚪 {index === 0 ? "메인 방" : `방 ${index + 1}`} · {list.length}개 중 {index + 1} — 문을 누르면 이동
-        </span>
+        <div style={{ position: "absolute", left: 8, top: 8, display: "flex", flexWrap: "wrap", gap: 6, pointerEvents: "none" }}>
+          {!house && (
+            <button type="button" onClick={() => go(HOUSE)} style={{ ...PILL, border: "none", font: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer", pointerEvents: "auto" }}>
+              🏘️ 전체보기
+            </button>
+          )}
+          <span style={PILL}>
+            {house ? `방 ${list.length}개 · 방을 누르면 들어가요` : `🚪 ${index === 0 ? "메인 방" : `방 ${index + 1}`} · 문을 누르면 이동`}
+          </span>
+        </div>
       )}
     </div>
   );

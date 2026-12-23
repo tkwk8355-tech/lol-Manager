@@ -9,12 +9,14 @@
 // - 가구는 R(회전)을 누를 때마다 4방향으로 돈다 (벽 쪽을 보면 뒷모습)
 // - [📐 방 넓히기]: 포인트로 가로 · 세로 EXPAND_STEP(2)칸씩 (서버에서 차감 · 크기 저장). 방마다 따로
 // - [➕ 옆방 추가]: 포인트로 방을 하나 더 (최대 MAX_ROOMS개). 메인 방 ↔ 새 방에 문이 자동으로 달린다
+// - [🏘️ 전체보기]: 방이 2개 이상이면 모든 방을 붙여서 한눈에 (HouseView). 방을 누르면 그 방 꾸미기로. 가구를 놓거나 바꾸면 지금 방으로 돌아온다
 //   문을 더블클릭하거나 선택 후 [들어가기]를 누르면 그 방으로 넘어간다. 가구 개수는 모든 방 합계로 센다
 // =============================================================
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../AuthProvider";
 import ProfileAvatar from "../ProfileAvatar";
+import HouseView from "./HouseView";
 import RoomVisitModal from "./RoomVisitModal";
 import {
   CATALOG, CATALOG_MAP, EXPAND_PRICE, EXPAND_STEP, FREE_FOR_NOW, MAX_COPIES, MAX_ROOMS, ROOM_ADD_PRICE, ROOM_MAX_SIZE, availableCount, canPlace, findDoorSpot, findExitSpot, findFreeSpot, footprint, moveItem, growRoomItems,
@@ -74,13 +76,16 @@ export default function RoomEditor() {
   visitOpenRef.current = showVisit;
   const [rooms, setRooms] = useState<RoomData[] | null>(null); // [메인, 옆방...]
   const [cur, setCur] = useState(0); // 지금 꾸미는 방 번호
+  const [house, setHouse] = useState(false); // 집 전체 보기
   const [fading, setFading] = useState(false);
   const room = rooms?.[cur] ?? null;
   /** 지금 방만 바꾸기 */
   const curRef = useRef(0);
   curRef.current = cur;
-  const setRoom = (fn: (r: RoomData) => RoomData) =>
+  const setRoom = (fn: (r: RoomData) => RoomData) => {
+    setHouse(false);
     setRooms(list => (list ? list.map((r, i) => (i === curRef.current ? fn(r) : r)) : list));
+  };
   const [saved, setSaved] = useState("");
   const [selected, setSelected] = useState(-1);
   const [tab, setTab] = useState<Tab>("furniture");
@@ -155,10 +160,17 @@ export default function RoomEditor() {
 
   /** 다른 방으로 넘어가기 (살짝 어두워졌다 밝아진다) */
   const goRoom = (to: number) => {
-    if (!rooms || to === curRef.current || to < 0 || to >= rooms.length || fading) return;
+    if (!rooms || (to === curRef.current && !house) || to < 0 || to >= rooms.length || fading) return;
     setFading(true);
     setSelected(-1);
-    window.setTimeout(() => { setCur(to); setFading(false); }, ROOM_FADE_MS);
+    window.setTimeout(() => { setCur(to); setHouse(false); setFading(false); }, ROOM_FADE_MS);
+  };
+
+  const showHouse = () => {
+    if (house || fading) return;
+    setFading(true);
+    setSelected(-1);
+    window.setTimeout(() => { setHouse(true); setFading(false); }, ROOM_FADE_MS);
   };
 
   /** 이 방 앞쪽 바닥 끝에 to번 방으로 가는 출구 발판 놓기 (안 보이는 앞쪽 벽 대신) */
@@ -343,6 +355,7 @@ export default function RoomEditor() {
         ? `${roomName(j.roomIndex)}이(가) 생겼어요! 문을 눌러 넘어가 보세요. (-${ROOM_ADD_PRICE}P)`
         : `${roomName(j.roomIndex)}이(가) 생겼어요! 메인 방 벽이 꽉 차서 문은 직접 달아 주세요. (-${ROOM_ADD_PRICE}P)`);
       setSelected(-1);
+      setHouse(false);
       setCur(j.roomIndex); // 새 방으로 바로 이동
     } catch (e) {
       flash((e as Error).message, "err");
@@ -437,8 +450,11 @@ export default function RoomEditor() {
       <div className={styles.layout}>
         <div className={styles.stageCol}>
           <div className={styles.roomTabs}>
+            {rooms.length > 1 && (
+              <button className={house ? styles.roomTabOn : ""} onClick={showHouse}>🏘️ 전체보기</button>
+            )}
             {rooms.map((r, i) => (
-              <button key={i} className={i === cur ? styles.roomTabOn : ""} onClick={() => goRoom(i)}>
+              <button key={i} className={i === cur && !house ? styles.roomTabOn : ""} onClick={() => goRoom(i)}>
                 {i === 0 ? "🏠" : "🚪"} {roomName(i)} <small>{r.size}×{r.size}</small>
               </button>
             ))}
@@ -454,7 +470,9 @@ export default function RoomEditor() {
             )}
           </div>
           <div className={styles.stage}>
+            {house && <HouseView rooms={rooms} onEnter={goRoom} className={`${styles.canvas}${fading ? ` ${styles.canvasFade}` : ""}`} />}
             <canvas
+              style={house ? { display: "none" } : undefined}
               ref={canvasRef}
               className={`${styles.canvas}${fading ? ` ${styles.canvasFade}` : ""}`}
               onDoubleClick={() => { const p = sel; if (p && isDoor(p)) goRoom(p.to); }}
@@ -475,7 +493,7 @@ export default function RoomEditor() {
             )}
             {msg && <div className={`${styles.toast} ${msg.kind === "err" ? styles.toastErr : ""}`}>{msg.text}</div>}
           </div>
-          <div className={styles.expandBar}>
+          {!house && <div className={styles.expandBar}>
             <span>📐 {rooms.length > 1 ? `${roomName(cur)} 크기` : "방 크기"} <b>{room.size} × {room.size}</b></span>
             {room.size < ROOM_MAX_SIZE ? (
               <button
@@ -489,8 +507,8 @@ export default function RoomEditor() {
             ) : (
               <span className={styles.expandMax}>최대 크기예요</span>
             )}
-          </div>
-          <p className={styles.hint}>가구를 눌러 선택 · 끌어서 옮기기 · R 로 4방향 회전 · 벽 장식은 벽을 따라 옮겨져요 · 러그 위엔 가구를 올릴 수 있어요{rooms.length > 1 ? " · 문 · 출구 발판을 더블클릭하면 그 방으로 넘어가요 (출구 발판은 앞쪽 바닥 끝 칸에만)" : ""}</p>
+          </div>}
+          <p className={styles.hint}>{house ? "방을 누르면 들어가서 꾸밀 수 있어요 · 방 사이 벽과 문은 빼고 보여줘서, 그 벽의 장식은 방에 들어가야 보여요" : <>가구를 눌러 선택 · 끌어서 옮기기 · R 로 4방향 회전 · 벽 장식은 벽을 따라 옮겨져요 · 러그 위엔 가구를 올릴 수 있어요{rooms.length > 1 ? " · 문 · 출구 발판을 더블클릭하면 그 방으로 넘어가요 (출구 발판은 앞쪽 바닥 끝 칸에만)" : ""}</>}</p>
         </div>
 
         <aside className={`ui-card ${styles.panel}`}>
