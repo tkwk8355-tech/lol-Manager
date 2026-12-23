@@ -508,7 +508,7 @@ export default function RoomEditor() {
               <span className={styles.expandMax}>최대 크기예요</span>
             )}
           </div>}
-          <p className={styles.hint}>{house ? "방을 누르면 들어가서 꾸밀 수 있어요 · 방 사이 벽과 문은 빼고 보여줘서, 그 벽의 장식은 방에 들어가야 보여요" : <>가구를 눌러 선택 · 끌어서 옮기기 · R 로 4방향 회전 · 벽 장식은 벽을 따라 옮겨져요 · 러그 위엔 가구를 올릴 수 있어요{rooms.length > 1 ? " · 문 · 출구 발판을 더블클릭하면 그 방으로 넘어가요 (출구 발판은 앞쪽 바닥 끝 칸에만)" : ""}</>}</p>
+          <p className={styles.hint}>{house ? "방을 누르면 들어가서 꾸밀 수 있어요 · 방 사이 벽은 낮게 보여줘서, 그 벽의 장식은 방에 들어가야 보여요" : <>가구를 눌러 선택 · 끌어서 옮기기 · R 로 4방향 회전 · 벽 장식은 벽을 따라 옮겨져요 · 러그 위엔 가구를 올릴 수 있어요{rooms.length > 1 ? " · 문 · 출구 발판을 더블클릭하면 그 방으로 넘어가요 (출구 발판은 앞쪽 바닥 끝 칸에만)" : ""}</>}</p>
         </div>
 
         <aside className={`ui-card ${styles.panel}`}>

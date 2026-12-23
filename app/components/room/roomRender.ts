@@ -413,7 +413,7 @@ const drawFloorImage = (ctx: CanvasRenderingContext2D, img: HTMLImageElement, ou
   if (outline) fillPoly(ctx, [[0, 0, 0], [N, 0, 0], [N, N, 0], [0, N, 0]], "rgba(0,0,0,0)");
 };
 
-/** cell = 집 전체 보기의 방 (이웃 방과 이어지게 테두리 · 가려진 단면을 빼고, 그늘은 벽이 있는 데만) */
+/** cell = 집 전체 보기의 방 (이웃 방과 이어지게 테두리 · 가려진 단면을 뺀다) */
 const drawFloor = (ctx: CanvasRenderingContext2D, flKey: string, cell?: HouseCell) => {
   const img = readyImage(`/flooring/${flKey}.png`);
   const edge = img ? avgColor(img, (FLOORS[flKey] ?? FLOORS.fl_wood).a) : (FLOORS[flKey] ?? FLOORS.fl_wood).a;
@@ -423,11 +423,10 @@ const drawFloor = (ctx: CanvasRenderingContext2D, flKey: string, cell?: HouseCel
   if (img) drawFloorImage(ctx, img, !cell);
   else drawFloorSurface(ctx, flKey, !cell);
   // 벽과 닿는 그늘
-  const l = cell ? cell.wallL : N, r = cell ? cell.wallR : N;
-  ctx.save();
+    ctx.save();
   ctx.globalAlpha = 0.18;
-  if (l) fillPoly(ctx, [[0, 0, 0], [0.5, 0, 0], [0.5, l, 0], [0, l, 0]], "#3a2a1c", null);
-  if (r) fillPoly(ctx, [[0, 0, 0], [r, 0, 0], [r, 0.5, 0], [0, 0.5, 0]], "#3a2a1c", null);
+  fillPoly(ctx, [[0, 0, 0], [0.5, 0, 0], [0.5, N, 0], [0, N, 0]], "#3a2a1c", null);
+  fillPoly(ctx, [[0, 0, 0], [N, 0, 0], [N, 0.5, 0], [0, 0.5, 0]], "#3a2a1c", null);
   ctx.restore();
 };
 
@@ -829,21 +828,23 @@ export const drawSurfacePreview = (ctx: CanvasRenderingContext2D, key: string, s
 // 방(최대 4개)을 2 × 2로 붙여 집 한 채처럼 그린다. 캔버스 크기는 방 하나일 때와 같다 (ROOM_W × ROOM_H).
 // - 네 방의 모서리가 집 한가운데(0, 0)에서 만난다: 메인 = 뒤, 방 2 = 오른쪽, 방 3 = 왼쪽, 방 4 = 앞
 //   → 방 크기가 달라도 늘 붙어 있고, 남는 자리는 바깥쪽 잔디 마당이 된다
-// - 방 사이에는 벽이 없다 (한 공간처럼 이어진다). 바깥쪽 뒷벽만 그리고, 없는 벽의 장식과 문 · 출구 발판은 여기서는 그리지 않는다
+// - 방 사이 벽은 뒤쪽 방을 가리지 않게 낮게 자르고 드나드는 틈을 낸다. 그 벽의 장식과 문 · 출구 발판은 여기서는 그리지 않는다
+const INNER_WALL = 1.6; // 방 사이 벽 높이 (칸)
+const GAP = 1; // 드나드는 틈의 절반 폭 (칸)
 const YARD = 1.5; // 집 둘레 마당 (칸)
 const GROUND_Z = -0.35; // 마당 높이 (방 바닥 두께만큼 아래)
 
-/** wallL · wallR = 벽 길이 (뒤쪽 모서리부터 몇 칸, 0 = 벽 없음). joinX · joinY = 앞쪽 변이 옆방 바닥으로 다 이어지는지 */
-type HouseCell = { x: number; y: number; size: number; wallL: number; wallR: number; joinX: boolean; joinY: boolean };
+/** wallL · wallR = 바깥벽 길이 (뒤쪽 모서리부터 몇 칸). 그 뒤로 방 끝까지는 낮은 방 사이 벽이고 gapL · gapR = 틈 가운데 (null = 전부 바깥벽). joinX · joinY = 앞쪽 변이 옆방 바닥으로 다 이어지는지 */
+type HouseCell = { x: number; y: number; size: number; wallL: number; wallR: number; gapL: number | null; gapR: number | null; joinX: boolean; joinY: boolean };
 const houseCells = (rooms: RoomData[]): HouseCell[] => {
   const s = rooms.slice(0, 4).map(r => clampRoomSize(r.size));
   const covers = (i: number, by: number) => s[by] !== undefined && s[by] >= s[i];
-  // 방 2 · 3이 메인 방보다 크면 메인 방 뒤로 튀어나온 만큼은 바깥벽이다. 방 4는 앞쪽이라 벽을 세우면 다른 방을 가려서 없다
+  // 방 2 · 3이 메인 방보다 크면 메인 방 뒤로 튀어나온 만큼은 바깥벽이다. 방 4는 앞쪽이라 두 벽 다 낮다
   const all: HouseCell[] = [
-    { x: -s[0], y: -s[0], size: s[0], wallL: s[0], wallR: s[0], joinX: covers(0, 1), joinY: covers(0, 2) },
-    { x: 0, y: -s[1], size: s[1], wallL: Math.max(0, s[1] - s[0]), wallR: s[1], joinX: false, joinY: covers(1, 3) },
-    { x: -s[2], y: 0, size: s[2], wallL: s[2], wallR: Math.max(0, s[2] - s[0]), joinX: covers(2, 3), joinY: false },
-    { x: 0, y: 0, size: s[3], wallL: 0, wallR: 0, joinX: false, joinY: false },
+    { x: -s[0], y: -s[0], size: s[0], wallL: s[0], wallR: s[0], gapL: null, gapR: null, joinX: covers(0, 1), joinY: covers(0, 2) },
+    { x: 0, y: -s[1], size: s[1], wallL: Math.max(0, s[1] - s[0]), wallR: s[1], gapL: s[1] - Math.min(s[0], s[1]) / 2, gapR: null, joinX: false, joinY: covers(1, 3) },
+    { x: -s[2], y: 0, size: s[2], wallL: s[2], wallR: Math.max(0, s[2] - s[0]), gapL: null, gapR: s[2] - Math.min(s[0], s[2]) / 2, joinX: covers(2, 3), joinY: false },
+    { x: 0, y: 0, size: s[3], wallL: 0, wallR: 0, gapL: Math.min(s[2], s[3]) / 2, gapR: Math.min(s[1], s[3]) / 2, joinX: false, joinY: false },
   ];
   return all.slice(0, s.length);
 };
@@ -878,27 +879,41 @@ export const hitHouse = (rooms: RoomData[], sx: number, sy: number) => {
   return -1;
 };
 
-/** 집의 바깥벽 (방마다 wallL · wallR 길이만큼) */
+/** 집 안 한 방의 벽: 바깥벽은 원래 높이, 방 사이 벽은 낮게 (틈을 내고). 벽지는 아래쪽부터 그 높이만큼 보인다 */
 const drawHouseWalls = (ctx: CanvasRenderingContext2D, wpKey: string, c: HouseCell) => {
   const cap = "#f4efe8", edge = "#d9d0c4";
   const img = readyImage(`/wallpaper/${wpKey}.png`);
   const leftImg = readyImage(`/wallpaper/${wpKey}_L.png`);
   for (const wall of ["L", "R"] as const) {
-    const len = wall === "L" ? c.wallL : c.wallR;
-    if (!len) continue;
+    const full = wall === "L" ? c.wallL : c.wallR, gap = wall === "L" ? c.gapL : c.gapR;
     // u = 벽을 따라, t = 벽 바깥쪽으로 들어간 깊이
     const P = (u: number, t: number, z: number): V3 => (wall === "L" ? [-t, u, z] : [u, -t, z]);
-    ctx.save();
-    polyPath(ctx, [P(0, 0, 0), P(len, 0, 0), P(len, 0, WH), P(0, 0, WH)].map(p => iso(...p)));
-    ctx.clip();
-    if (img) drawWallImage(ctx, wall, wall === "L" ? leftImg ?? img : img, wall === "L" && !leftImg);
-    else drawWallFaces(ctx, wpKey);
-    ctx.restore();
-    const back = (wall === "L" ? c.wallR : c.wallL) ? -T : 0; // 두 벽이 만나면 뒤쪽 모서리까지
-    fillPoly(ctx, [P(0, 0, WH), P(len, 0, WH), P(len, T, WH), P(back, T, WH)], cap);
-    // 앞쪽 끝 단면: 옆방으로 이어지면 안 보인다
-    if (len === c.size && !(wall === "L" ? c.joinY : c.joinX)) fillPoly(ctx, [P(len, 0, 0), P(len, 0, WH), P(len, T, WH), P(len, T, 0)], wall === "L" ? edge : shade(edge, -0.1));
+    const parts: [number, number, number][] = [];
+    if (full) parts.push([0, full, WH]);
+    if (gap !== null) {
+      parts.push([full, gap - GAP, INNER_WALL], [gap + GAP, c.size, INNER_WALL]);
+      fillPoly(ctx, [P(gap - GAP, 0, 0), P(gap + GAP, 0, 0), P(gap + GAP, T, 0), P(gap - GAP, T, 0)], "#b98d62", null); // 문지방
+    }
+    for (const [a, b, h] of parts) {
+      const face = [P(a, 0, 0), P(b, 0, 0), P(b, 0, h), P(a, 0, h)];
+      ctx.save();
+      polyPath(ctx, face.map(p => iso(...p)));
+      ctx.clip();
+      if (img) drawWallImage(ctx, wall, wall === "L" ? leftImg ?? img : img, wall === "L" && !leftImg);
+      else drawWallFaces(ctx, wpKey);
+      ctx.restore();
+      if (h < WH) fillPoly(ctx, face, "rgba(0,0,0,0)");
+      const back = a === 0 ? -T : a; // 두 벽이 만나는 뒤쪽 모서리까지
+      fillPoly(ctx, [P(a, 0, h), P(b, 0, h), P(b, T, h), P(back, T, h)], cap);
+      // 앞쪽 끝 단면: 같은 높이의 벽이 옆방으로 이어지면 안 보인다
+      const joined = b === c.size && h === WH && (wall === "L" ? c.joinY : c.joinX);
+      if (!joined) fillPoly(ctx, [P(b, 0, 0), P(b, 0, h), P(b, T, h), P(b, T, 0)], wall === "L" ? edge : shade(edge, -0.1));
+    }
   }
+  // 뒤쪽 모서리에서 두 벽 높이가 다르면 높은 벽의 모서리 단면이 보인다
+  const hL = c.wallL ? WH : INNER_WALL, hR = c.wallR ? WH : INNER_WALL;
+  if (hR > hL) fillPoly(ctx, [[-T, 0, hL], [0, 0, hL], [0, 0, hR], [-T, 0, hR]], edge);
+  if (hL > hR) fillPoly(ctx, [[0, -T, hR], [0, 0, hR], [0, 0, hL], [0, -T, hL]], shade(edge, -0.1));
 };
 
 const drawYard = (ctx: CanvasRenderingContext2D, f: ReturnType<typeof houseFit>) => {
