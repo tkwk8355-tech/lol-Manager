@@ -827,12 +827,10 @@ export const drawSurfacePreview = (ctx: CanvasRenderingContext2D, key: string, s
 // ------------------------------ 집 전체 보기 ------------------------------
 // 방(최대 4개)을 2 × 2로 붙여 집 한 채처럼 그린다. 캔버스 크기는 방 하나일 때와 같다 (ROOM_W × ROOM_H).
 // - 네 방의 모서리가 집 한가운데(0, 0)에서 만난다: 메인 = 뒤, 방 2 = 오른쪽, 방 3 = 왼쪽, 방 4 = 앞
-//   → 방 크기가 달라도 늘 붙어 있고, 남는 자리는 바깥쪽 잔디 마당이 된다
+//   → 방 크기가 달라도 늘 붙어 있고, 남는 자리는 바깥쪽이라 비워 둔다
 // - 방 사이 벽은 뒤쪽 방을 가리지 않게 낮게 자르고 드나드는 틈을 낸다. 그 벽의 장식과 문 · 출구 발판은 여기서는 그리지 않는다
 const INNER_WALL = 1.6; // 방 사이 벽 높이 (칸)
 const GAP = 1; // 드나드는 틈의 절반 폭 (칸)
-const YARD = 1.5; // 집 둘레 마당 (칸)
-const GROUND_Z = -0.35; // 마당 높이 (방 바닥 두께만큼 아래)
 
 /** wallL · wallR = 바깥벽 길이 (뒤쪽 모서리부터 몇 칸). 그 뒤로 방 끝까지는 낮은 방 사이 벽이고 gapL · gapR = 틈 가운데 (null = 전부 바깥벽). joinX · joinY = 앞쪽 변이 옆방 바닥으로 다 이어지는지 */
 type HouseCell = { x: number; y: number; size: number; wallL: number; wallR: number; gapL: number | null; gapR: number | null; joinX: boolean; joinY: boolean };
@@ -852,15 +850,13 @@ const houseCells = (rooms: RoomData[]): HouseCell[] => {
 /** 집 가운데 기준 화면 좌표 */
 const housePt = (x: number, y: number, z = 0) => ({ x: (x - y) * (TW / 2), y: (x + y) * (TH / 2) - z * ZS });
 
-/** 마당 범위와, 집이 캔버스에 꽉 차게 맞추는 비율 */
+/** 집이 캔버스에 꽉 차게 맞추는 비율 · 여백 (둘레에 방 이름표 자리를 남긴다) */
 const houseFit = (cells: HouseCell[]) => {
-  const x0 = Math.min(...cells.map(c => c.x)) - YARD, x1 = Math.max(...cells.map(c => c.x + c.size)) + YARD;
-  const y0 = Math.min(...cells.map(c => c.y)) - YARD, y1 = Math.max(...cells.map(c => c.y + c.size)) + YARD;
-  const left = housePt(x0, y1).x, right = housePt(x1, y0).x;
-  const top = Math.min(housePt(x0, y0).y, ...cells.map(c => housePt(c.x, c.y, WH + 0.2).y)), bottom = housePt(x1, y1, GROUND_Z - 0.4).y;
-  const m = 12;
+  const left = Math.min(...cells.map(c => housePt(c.x, c.y + c.size).x)), right = Math.max(...cells.map(c => housePt(c.x + c.size, c.y).x));
+  const top = Math.min(...cells.map(c => housePt(c.x, c.y, WH + 0.2).y)), bottom = Math.max(...cells.map(c => housePt(c.x + c.size, c.y + c.size, -0.35).y));
+  const m = 28;
   const k = Math.min((ROOM_W - m * 2) / (right - left), (ROOM_H - m * 2) / (bottom - top));
-  return { x0, x1, y0, y1, k, dx: ROOM_W / 2 - ((left + right) / 2) * k, dy: ROOM_H / 2 - ((top + bottom) / 2) * k };
+  return { k, dx: ROOM_W / 2 - ((left + right) / 2) * k, dy: ROOM_H / 2 - ((top + bottom) / 2) * k };
 };
 
 /** 집 전체 보기에서 캔버스 좌표에 있는 방 번호 (바닥이나 벽, 없으면 -1) */
@@ -916,28 +912,6 @@ const drawHouseWalls = (ctx: CanvasRenderingContext2D, wpKey: string, c: HouseCe
   if (hL > hR) fillPoly(ctx, [[0, -T, hR], [0, 0, hR], [0, 0, hL], [0, -T, hL]], shade(edge, -0.1));
 };
 
-const drawYard = (ctx: CanvasRenderingContext2D, f: ReturnType<typeof houseFit>) => {
-  const poly = (pts: V3[], fill: string) => { polyPath(ctx, pts.map(p => housePt(...p))); ctx.fillStyle = fill; ctx.fill(); };
-  const { x0, x1, y0, y1 } = f, z = GROUND_Z, low = z - 0.4;
-  poly([[x0, y1, z], [x1, y1, z], [x1, y1, low], [x0, y1, low]], "#7a5a3c");
-  poly([[x1, y0, z], [x1, y1, z], [x1, y1, low], [x1, y0, low]], "#664a30");
-  poly([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], "#8fcf6e");
-  const spot = (i: number) => housePt(x0 + 0.2 + rand(i) * (x1 - x0 - 0.4), y0 + 0.2 + rand(i + 300) * (y1 - y0 - 0.4), z);
-  ctx.strokeStyle = "rgba(60,130,50,0.5)"; ctx.lineWidth = 1.6;
-  const n = Math.round((x1 - x0) * (y1 - y0) * 1.4);
-  for (let i = 0; i < n; i++) {
-    const p = spot(i);
-    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 2.5, p.y - 6); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 2.5, p.y - 6); ctx.stroke();
-  }
-  const petals = ["#ffffff", "#ffe066", "#ffb3c6"];
-  for (let i = 0; i < n / 8; i++) {
-    const p = spot(i + 5000);
-    ctx.fillStyle = petals[i % 3];
-    for (const [dx, dy] of [[-3, 0], [3, 0], [0, -2.4], [0, 2.4]]) { ctx.beginPath(); ctx.arc(p.x + dx, p.y + dy, 2.6, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = "#f4a261"; ctx.beginPath(); ctx.arc(p.x, p.y, 1.9, 0, Math.PI * 2); ctx.fill();
-  }
-};
-
 /** 집 전체 그리기. hover = 마우스가 올라간 방 번호 */
 export const drawHouse = (ctx: CanvasRenderingContext2D, rooms: RoomData[], hover = -1) => {
   const cells = houseCells(rooms), f = houseFit(cells);
@@ -945,7 +919,6 @@ export const drawHouse = (ctx: CanvasRenderingContext2D, rooms: RoomData[], hove
   ctx.save();
   ctx.translate(f.dx, f.dy);
   ctx.scale(f.k, f.k);
-  drawYard(ctx, f);
   cells.forEach((c, i) => {
     const room = rooms[i], at = housePt(c.x, c.y);
     ctx.save();
