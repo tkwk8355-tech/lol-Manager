@@ -8,7 +8,7 @@
 // =============================================================
 
 import {
-  CATALOG_MAP, ROOM_SIZE, WALL_HEIGHT as WH, clampRoomSize, floorBox, footprint, furnitureImagePath, isDoor, isWallPlacement,
+  CATALOG_MAP, ROOM_SIZE, WALL_HEIGHT as WH, clampRoomSize, floorBox, footprint, furnitureImagePath, isDoor, isInsideCage, isWallPlacement,
   type FloorPlacement, type Placement, type RoomData, type WallPlacement,
 } from "@/lib/roomShared";
 import { ART, WALL_ART, type Painter, type WallPainter } from "./roomArt";
@@ -563,7 +563,12 @@ const drawOrder = (items: Placement[]) => {
   const wall = items.map((p, i) => i).filter(i => isWallPlacement(items[i]));
   const floor = items.map((p, i) => i).filter(i => !isWallPlacement(items[i]));
   floor.sort((a, b) => depthKey(items[a] as FloorPlacement) - depthKey(items[b] as FloorPlacement));
-  return [...wall, ...floor];
+  // 철창 안의 인형은 철창 바로 다음에 그린다 (그 위에 앞쪽 창살을 덧그린다: drawRoom)
+  const cages = floor.filter(i => CATALOG_MAP[items[i].k]?.cage);
+  if (!cages.length) return [...wall, ...floor];
+  const cageOf = new Map<number, number>();
+  for (const i of floor) { const c = cages.find(j => j !== i && isInsideCage(items[i], items[j])); if (c !== undefined) cageOf.set(i, c); }
+  return [...wall, ...floor.filter(i => !cageOf.has(i)).flatMap(i => [i, ...floor.filter(j => cageOf.get(j) === i)])];
 };
 
 /** 방 번호 표 (문 위 · 출구 발판 위). x, y = 표 가운데 화면 좌표 */
@@ -629,6 +634,15 @@ const drawFloorSprite = (ctx: CanvasRenderingContext2D, p: FloorPlacement) => {
   }
   ctx.restore();
   return true;
+};
+
+/** 철창 앞쪽 창살 ({key}_{r}_front.png): 안에 든 인형 위에 덧그린다. 자리는 철창 그림과 같다 */
+const drawCageFront = (ctx: CanvasRenderingContext2D, p: FloorPlacement) => {
+  const img = readyImage(furnitureImagePath(p.k, p.r).replace(/\.png$/, "_front.png"));
+  if (!img) return;
+  const f = footprint(p), pad = SPRITE_PAD / SPRITE_SCALE;
+  const sw = img.naturalWidth / SPRITE_SCALE, sh = img.naturalHeight / SPRITE_SCALE;
+  ctx.drawImage(img, iso(p.x, p.y + f.d).x - pad, iso(p.x + f.w, p.y + f.d).y + pad - sh, sw, sh);
 };
 
 /** 코드 그림으로 바닥 가구 그리기 (PNG 뽑기 · PNG 없을 때) */
@@ -697,7 +711,7 @@ const drawItem = (ctx: CanvasRenderingContext2D, p: Placement, hot = false) => {
 export type DrawOpts = {
   selected?: number;
   /** 옮기는 중인 가구 미리보기 */
-  ghost?: { p: Placement; ok: boolean; index: number } | null;
+  ghost?: { p: Placement; ok: boolean; index: number; items?: Placement[] } | null; // items: 옮긴 뒤의 전체 배치 (철창과 함께 움직이는 인형)
   showGrid?: boolean;
   /** 마우스가 올라간 문 (구경할 때 누를 수 있다는 표시) */
   hover?: number;
@@ -721,7 +735,7 @@ export const drawRoom = (ctx: CanvasRenderingContext2D, room: RoomData, opts: Dr
     ctx.setLineDash([]);
   }
 
-  const items = room.items.map((p, i) => (opts.ghost && opts.ghost.index === i ? opts.ghost.p : p));
+  const items = opts.ghost?.items?.slice() ?? room.items.map((p, i) => (opts.ghost && opts.ghost.index === i ? opts.ghost.p : p));
   if (opts.ghost && opts.ghost.index < 0) items.push(opts.ghost.p);
   const ghostIndex = opts.ghost ? (opts.ghost.index < 0 ? items.length - 1 : opts.ghost.index) : -1;
 
@@ -732,12 +746,24 @@ export const drawRoom = (ctx: CanvasRenderingContext2D, room: RoomData, opts: Dr
       opts.ghost.ok ? "rgba(80,200,120,0.35)" : "rgba(255,90,90,0.4)", opts.ghost.ok ? "rgba(40,150,80,0.9)" : "rgba(200,40,40,0.9)", 1.5);
   }
 
+  let cage = -1; // 지금 인형을 넣고 있는 철창
+  const alphaOf = (i: number) => (i === ghostIndex ? (opts.ghost!.ok ? 0.85 : 0.55) : 1);
+  const closeCage = () => {
+    if (cage < 0) return;
+    ctx.save(); ctx.globalAlpha = alphaOf(cage);
+    drawCageFront(ctx, items[cage] as FloorPlacement);
+    ctx.restore();
+    cage = -1;
+  };
   for (const i of drawOrder(items)) {
+    if (cage >= 0 && !isInsideCage(items[i], items[cage])) closeCage();
     ctx.save();
-    if (i === ghostIndex) ctx.globalAlpha = opts.ghost!.ok ? 0.85 : 0.55;
+    ctx.globalAlpha = alphaOf(i);
     drawItem(ctx, items[i], i === opts.hover);
     ctx.restore();
+    if (CATALOG_MAP[items[i].k]?.cage) cage = i;
   }
+  closeCage();
 
   // 선택 테두리
   const sel = opts.ghost ? ghostIndex : opts.selected ?? -1;

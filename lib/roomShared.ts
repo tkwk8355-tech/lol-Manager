@@ -61,6 +61,8 @@ export type CatalogItem = {
   exclusive?: string;
   /** 그림 폴더 (gacha가 아닌 가구도 public/furniture/{art}/ 에서 찾는다) */
   art?: GachaFurnitureSet;
+  /** 철창: 안에 인형을 놓을 수 있다. 앞쪽 창살 그림 {key}_{r}_front.png 를 인형 위에 덧그린다 */
+  cage?: boolean;
 };
 
 export const CATALOG: CatalogItem[] = [
@@ -238,11 +240,11 @@ export const CATALOG: CatalogItem[] = [
   { key: "wp_brick", name: "빨간 벽돌", cat: "wallpaper", price: 10 },
   { key: "wp_wood", name: "나무 패널", cat: "wallpaper", price: 10 },
   { key: "wp_lavender", name: "라벤더 체크", cat: "wallpaper", price: 10 },
-  { key: "wp_pocha", name: "포차 천막", cat: "wallpaper", price: 10 },
-  { key: "wp_palace", name: "궁전 창문", cat: "wallpaper", price: 10 },
-  { key: "wp_rose_ribbon", name: "장미 리본", cat: "wallpaper", price: 10 },
-  { key: "wp_rococo", name: "로코코 장미 패널", cat: "wallpaper", price: 10 },
-  { key: "wp_crown_ribbon", name: "왕관 리본", cat: "wallpaper", price: 10 },
+  { key: "wp_pocha", name: "포차 천막", cat: "wallpaper", price: 50 },
+  { key: "wp_palace", name: "궁전 창문", cat: "wallpaper", price: 50 },
+  { key: "wp_rose_ribbon", name: "장미 리본", cat: "wallpaper", price: 50 },
+  { key: "wp_rococo", name: "로코코 장미 패널", cat: "wallpaper", price: 50 },
+  { key: "wp_crown_ribbon", name: "왕관 리본", cat: "wallpaper", price: 50 },
   // ---------- 바닥 ----------
   { key: "fl_wood", name: "원목 마루", cat: "flooring", price: 0 },
   { key: "fl_birch", name: "밝은 마루", cat: "flooring", price: 10 },
@@ -252,9 +254,9 @@ export const CATALOG: CatalogItem[] = [
   { key: "fl_dark", name: "진한 마루", cat: "flooring", price: 10 },
   { key: "fl_marble", name: "대리석", cat: "flooring", price: 10 },
   { key: "fl_grass", name: "잔디", cat: "flooring", price: 10 },
-  { key: "fl_pocha", name: "포차 돌바닥", cat: "flooring", price: 10 },
-  { key: "fl_palace", name: "궁전 대리석", cat: "flooring", price: 10 },
-  { key: "fl_ivory_rose", name: "아이보리 장밋빛 타일", cat: "flooring", price: 10 },
+  { key: "fl_pocha", name: "포차 돌바닥", cat: "flooring", price: 50 },
+  { key: "fl_palace", name: "궁전 대리석", cat: "flooring", price: 50 },
+  { key: "fl_ivory_rose", name: "아이보리 장밋빛 타일", cat: "flooring", price: 50 },
   // ---------- 프로필 테두리 ----------
   { key: "frame_none", name: "기본", cat: "frame", price: 0 },
   { key: "frame_gold", name: "골드", cat: "frame", price: 150 },
@@ -331,7 +333,7 @@ export const CATALOG: CatalogItem[] = [
   { key: "nw_princess_sofa", name: "공주 카우치 소파", cat: "floor", price: 0, w: 2, d: 1, h: 1.1, gacha: "new" },
   { key: "nw_princess_bed", name: "왕관 캐노피 침대", cat: "floor", price: 0, w: 2, d: 3, h: 3.3, gacha: "new" },
   { key: "nw_ivory_vanity", name: "아이보리 로코코 화장대", cat: "floor", price: 0, w: 2, d: 1, h: 2.5, gacha: "new" },
-  { key: "nw_jail_cage", name: "철창", cat: "floor", price: 0, w: 3, d: 3, h: 3.2, gacha: "new" },
+  { key: "nw_jail_cage", name: "철창", cat: "floor", price: 0, w: 3, d: 3, h: 3.2, gacha: "new", cage: true },
   { key: "nw_howl_carpet", name: "하울 양탄자", cat: "rug", price: 0, w: 3, d: 3, h: 0.05, gacha: "new" },
   { key: "nw_solo_drink_table", name: "혼술상", cat: "floor", price: 0, w: 2, d: 1, h: 1.0, gacha: "new" },
   // 벽 장식: _0 = 왼쪽 벽 그림, _1 = 오른쪽 벽 그림 (public/walldeco/README.txt)
@@ -474,6 +476,32 @@ export const floorBox = (p: FloorPlacement) => {
 
 const overlap = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && b0 < a1;
 
+/** 철창 안에 넣을 수 있는 것: 인형 (인형 뽑기 인형 · 클랜원 전용 인형) */
+const fitsInCage = (key: string) => { const c = CATALOG_MAP[key]; return c?.gacha === "dolls" || c?.art === "dolls"; };
+
+/** 인형 p가 철창 cage 안에 통째로 들어가 있는지 */
+export const isInsideCage = (p: Placement, cage: Placement): boolean => {
+  if (isWallPlacement(p) || isWallPlacement(cage) || !CATALOG_MAP[cage.k]?.cage || !fitsInCage(p.k)) return false;
+  const a = floorBox(p), b = floorBox(cage);
+  return a.x0 >= b.x0 && a.y0 >= b.y0 && a.x0 + a.w <= b.x0 + b.w && a.y0 + a.d <= b.y0 + b.d;
+};
+
+/** index번 가구를 to 자리로 옮긴 결과. 철창을 옮기면 안에 있는 인형도 같이 옮긴다 */
+export const moveItem = (items: Placement[], index: number, to: Placement, size = ROOM_SIZE): { items: Placement[]; ok: boolean } => {
+  const from = items[index];
+  const next = items.slice();
+  next[index] = to;
+  const moved = [index];
+  if (!isWallPlacement(from) && !isWallPlacement(to) && CATALOG_MAP[from.k]?.cage) {
+    items.forEach((o, i) => {
+      if (i === index || isWallPlacement(o) || !isInsideCage(o, from)) return;
+      next[i] = { ...o, x: o.x + to.x - from.x, y: o.y + to.y - from.y };
+      moved.push(i);
+    });
+  }
+  return { items: next, ok: moved.every(i => canPlace(next, next[i], i, size)) };
+};
+
 /** 이 자리에 놓을 수 있는지 (ignore = 지금 옮기는 가구의 번호, size = 방 한 변 칸 수) */
 export const canPlace = (items: Placement[], p: Placement, ignore = -1, size = ROOM_SIZE): boolean => {
   const c = CATALOG_MAP[p.k];
@@ -494,6 +522,7 @@ export const canPlace = (items: Placement[], p: Placement, ignore = -1, size = R
     if (i === ignore || isWallPlacement(o)) return true;
     // 러그끼리, 가구끼리만 겹치면 안 됨 (러그 위에는 가구를 놓을 수 있다)
     if ((CATALOG_MAP[o.k]?.cat === "rug") !== (c.cat === "rug")) return true;
+    if (isInsideCage(p, o) || isInsideCage(o, p)) return true; // 철창 안의 인형
     const f = floorBox(o);
     return !(overlap(b.x0, b.x0 + w, f.x0, f.x0 + f.w) && overlap(b.y0, b.y0 + d, f.y0, f.y0 + f.d));
   });

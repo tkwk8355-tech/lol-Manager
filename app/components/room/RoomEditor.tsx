@@ -17,7 +17,7 @@ import { useAuth } from "../AuthProvider";
 import ProfileAvatar from "../ProfileAvatar";
 import RoomVisitModal from "./RoomVisitModal";
 import {
-  CATALOG, CATALOG_MAP, EXPAND_PRICE, EXPAND_STEP, FREE_FOR_NOW, MAX_COPIES, MAX_ROOMS, ROOM_ADD_PRICE, ROOM_MAX_SIZE, availableCount, canPlace, findDoorSpot, findExitSpot, findFreeSpot, footprint, growRoomItems,
+  CATALOG, CATALOG_MAP, EXPAND_PRICE, EXPAND_STEP, FREE_FOR_NOW, MAX_COPIES, MAX_ROOMS, ROOM_ADD_PRICE, ROOM_MAX_SIZE, availableCount, canPlace, findDoorSpot, findExitSpot, findFreeSpot, footprint, moveItem, growRoomItems,
   FREE_FURNITURE_COPIES, canBuyMore, isDoor, isOnceOnly, isWallPlacement, priceOf,
   type CatalogItem, type Placement, type RoomData, type Rotation,
 } from "@/lib/roomShared";
@@ -28,7 +28,7 @@ import styles from "./RoomEditor.module.css";
 type Owned = Record<string, number>;
 type Res = { owner: { userId: number; nickname: string; role: string; frame: string; icon: string }; room: RoomData; rooms?: RoomData[]; owned: Owned; points: number | null };
 type Tab = "furniture" | "dolls" | "surface" | "profile";
-type Drag = { index: number; sx: number; sy: number; offX: number; offY: number; moved: boolean; ghost: Placement | null; ok: boolean };
+type Drag = { index: number; sx: number; sy: number; offX: number; offY: number; moved: boolean; ghost: Placement | null; ok: boolean; items?: Placement[] };
 
 // 인형(gacha: "dolls")은 따로 "인형" 탭에서 보여 준다
 const FURNITURE = CATALOG.filter(c => (c.cat === "floor" || c.cat === "rug" || c.cat === "wall") && c.gacha !== "dolls");
@@ -135,7 +135,7 @@ export default function RoomEditor() {
     const d = dragRef.current;
     drawRoom(ctx, r, {
       selected: selectedRef.current,
-      ghost: d?.moved && d.ghost ? { p: d.ghost, ok: d.ok, index: d.index } : null,
+      ghost: d?.moved && d.ghost ? { p: d.ghost, ok: d.ok, index: d.index, items: d.items } : null,
       showGrid: !!d?.moved,
     });
   }, []);
@@ -250,7 +250,7 @@ export default function RoomEditor() {
       const sw = screenToWall(x, r.size);
       const w = c?.w ?? 1;
       const off = sw.wall === p.wall ? d.offX : w / 2;
-      const u = Math.max(0, Math.min(r.size - w, Math.round(sw.u - off)));
+      const u = Math.max(0, Math.min(Math.floor(r.size - w), Math.round(sw.u - off)));
       d.ghost = { ...p, wall: sw.wall, u }; // ...p: 문은 어느 방으로 가는지(to)도 같이 옮긴다
     } else {
       const f = screenToFloor(x, y, r.size);
@@ -259,7 +259,8 @@ export default function RoomEditor() {
       const ny = Math.max(0, Math.min(Math.floor(r.size - fp.d), Math.round(f.y - d.offY)));
       d.ghost = { ...p, x: nx, y: ny };
     }
-    d.ok = canPlace(r.items, d.ghost, d.index, r.size);
+    const next = moveItem(r.items, d.index, d.ghost, r.size); // 철창은 안에 있는 인형까지 같이
+    d.ok = next.ok; d.items = next.items;
     draw();
   };
 
@@ -267,7 +268,7 @@ export default function RoomEditor() {
     const d = dragRef.current;
     dragRef.current = null;
     if (d?.moved && d.ghost) {
-      if (d.ok) { const g = d.ghost; updateItems(items => { items[d.index] = g; return items; }); }
+      if (d.ok) { const g = d.ghost, size = roomRef.current?.size; updateItems(items => moveItem(items, d.index, g, size).items); }
       else flash("그 자리엔 놓을 수 없어요.", "err");
     }
     draw();
