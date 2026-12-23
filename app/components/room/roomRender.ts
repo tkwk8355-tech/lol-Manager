@@ -201,6 +201,12 @@ const WALLPAPERS: Record<string, WallStyle> = {
   wp_night: { base: "#2c3466", left: "#252c58", deco: "stars", accent: "#ffe9a8" },
   wp_brick: { base: "#c8664f", left: "#b85a45", deco: "brick", accent: "rgba(255,236,220,0.55)" },
   wp_wood: { base: "#c99a6b", left: "#bb8d5f", deco: "panel", accent: "rgba(80,45,20,0.25)" },
+  // 아래 다섯은 PNG가 기본. 색은 그림을 불러오기 전에만 보인다
+  wp_pocha: { base: "#e03a22", left: "#cf3420" },
+  wp_palace: { base: "#f3cfc6", left: "#e9c2b8" },
+  wp_rose_ribbon: { base: "#fdf3e2", left: "#f3e7d3" },
+  wp_rococo: { base: "#f1d7ca", left: "#e7cabc" },
+  wp_crown_ribbon: { base: "#fdf5e6", left: "#f3e9d7" },
   wp_lavender: { base: "#e6ddf7", left: "#dad0f0", deco: "check", accent: "rgba(150,120,210,0.22)" },
 };
 
@@ -213,6 +219,9 @@ const FLOORS: Record<string, FloorStyle> = {
   fl_carpet: { a: "#b9bcc3", b: "#b0b3ba", kind: "carpet" },
   fl_dark: { a: "#8a5a3b", b: "#7d5034", kind: "plank" },
   fl_marble: { a: "#f2f1ee", b: "#e6e4df", kind: "marble" },
+  fl_pocha: { a: "#4b4043", b: "#443a3d", kind: "tile" },
+  fl_palace: { a: "#f3d9c9", b: "#edcfbe", kind: "tile" },
+  fl_ivory_rose: { a: "#efd3c5", b: "#e9c9ba", kind: "tile" },
   fl_grass: { a: "#8fcf6e", b: "#82c463", kind: "grass" },
 };
 
@@ -634,9 +643,23 @@ export const drawFloorArt = (ctx: CanvasRenderingContext2D, p: FloorPlacement) =
 // - 크기: (폭칸 × 128 + 32) × (높이칸 × 128 + 32) px. 장식이 차지하는 칸 둘레로 16px 여백
 // - 문(door)은 방 번호 표가 붙어서 코드 그림 그대로
 export const WALL_PAD = 16;
+/** 가챠 벽 장식: 이미 비스듬하게 그려진 그림. {key}_0 = 왼쪽 벽, {key}_1 = 오른쪽 벽 (여백 없이 폭 = 폭칸 × 64px).
+ *  벽 칸의 화면 폭에 맞추고 아래 끝을 벽 칸 아래 끝에 맞춘다 */
+const drawWallIsoSprite = (ctx: CanvasRenderingContext2D, p: WallPlacement) => {
+  const s = loadSprite(p.k, p.wall === "L" ? 0 : 1);
+  if (!s || s.state === "missing") return false;
+  if (s.state === "loading") return true;
+  const hull = itemHull(p);
+  const left = Math.min(...hull.map(q => q.x)), right = Math.max(...hull.map(q => q.x)), bottom = Math.max(...hull.map(q => q.y));
+  const w = right - left, h = (s.img.naturalHeight / s.img.naturalWidth) * w;
+  ctx.drawImage(s.img, left, bottom - h, w, h);
+  return true;
+};
+
 /** PNG로 그렸으면(또는 불러오는 중이라 비워 뒀으면) true, PNG가 없으면 false */
 const drawWallSprite = (ctx: CanvasRenderingContext2D, p: WallPlacement) => {
   if (isDoor(p)) return false;
+  if (CATALOG_MAP[p.k]?.gacha) return drawWallIsoSprite(ctx, p);
   const s = loadImage(`/walldeco/${p.k}.png`);
   if (!s || s.state === "missing") return false;
   if (s.state === "loading") return true;

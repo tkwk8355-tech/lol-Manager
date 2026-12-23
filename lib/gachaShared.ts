@@ -52,7 +52,7 @@ export type GachaPrize = { key: string; name: string; count: number };
 export const GACHA_BOXES: readonly GachaBox[] = [
   // 가구 뽑기 하나로 통일: 민트 우드 · 보노메종 · 한교동 · 블루 왕자 · 핑크 공주 · LCK 가구 전부
   { key: "furniture", title: "가구 뽑기", desc: "민트 우드 · 보노메종 · 한교동 · 블루 왕자 · 핑크 공주 · LCK 가구 중 하나가 나와요. 뽑은 가구는 방꾸미기에서 바로 놓을 수 있어요.", color: "#ff8fc0", open: true, set: ["gagu", "collabor", "lck"] },
-  { key: "new", title: "신규 가구 뽑기", desc: "벚꽃 욕조 · 노천탕 · 돌다리 · 온천 고양이 등 새 가구가 하나 나와요. 뽑은 가구는 방꾸미기에서 바로 놓을 수 있어요.", color: "#4f9cff", open: true, set: "new" },
+  { key: "new", title: "신규 가구 뽑기", desc: "포차 · 노래방 · 공주 · 온천 시리즈 등 새 가구가 하나 나와요. 뽑은 가구는 방꾸미기에서 바로 놓을 수 있어요.", color: "#4f9cff", open: true, set: "new" },
   // 인형 뽑기: dolls 인형이 CATALOG 에 생기면 자동으로 열린다 (그 전에는 '패치 예정')
   { key: "dolls", title: "인형 뽑기", desc: "귀여운 인형이 하나 나와요. 뽑은 인형은 방꾸미기에서 바로 놓을 수 있어요.", color: "#b48cff", open: gachaFurniture("dolls").length > 0, set: "dolls" },
 ];

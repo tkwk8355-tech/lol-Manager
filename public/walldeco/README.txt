@@ -25,4 +25,11 @@
   neon        GG 네온사인   2x0.75   288x128px
   lights      전구 줄조명    3x0.45   416x89px
 
+가챠 벽 장식 (gacha가 붙은 것)
+----------------------------
+이 폴더가 아니라 public/furniture/{gacha}/ 에 비스듬하게 그린 그림 2장을 넣습니다 (예: new/nw_pocha_sign_0.png).
+  {key}_0.png  왼쪽 벽 (오른쪽으로 갈수록 올라가는 그림)
+  {key}_1.png  오른쪽 벽 (오른쪽으로 갈수록 내려가는 그림)
+여백 없이 폭 = 폭칸 × 64px. 그림 아래 끝이 벽 칸(z) 아래 끝에 맞춰집니다.
+
 새 벽 장식 추가: lib/roomShared.ts CATALOG에 cat: "wall" 한 줄 + 이 폴더에 {key}.png

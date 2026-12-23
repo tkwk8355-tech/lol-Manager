@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import styles from "./PatchNotesModal.module.css";
 
-export const PATCH_DATE = "2026-12-22";
+export const PATCH_DATE = "2026-12-23";
 /** 같은 날 내용을 고쳐서 '다시 보지 않기' 한 사람에게도 다시 보여야 할 때 숫자를 올린다 */
 const PATCH_REV = 1;
 
@@ -19,8 +19,9 @@ type Note = { icon: string; title: string; lines: string[] };
 
 // 항목마다 설명은 한 줄로 짧게 쓴다
 const TODAY_NOTES: Note[] = [
-  { icon: "🍉", title: "과일 합치기 긴 판 기록 저장", lines: ["90분 넘게 이어진 판도 이제 기록이 저장돼요."] },
-  { icon: "🔍", title: "틀린그림 찾기 그림 추가", lines: ["새 그림 추가, 모든 그림이 5곳 찾기로 통일되고 기록은 새로 시작해요."] },
+  { icon: "🎰", title: "신규 가구 뽑기 가구 추가", lines: ["포차 · 노래방 · 공주 시리즈와 철창 · 하울 양탄자 · 혼술상까지 31종이 새로 나와요."] },
+  { icon: "🏠", title: "방꾸미기 벽지 · 바닥 추가", lines: ["새 벽지 5종과 바닥 3종을 10P에 살 수 있어요."] },
+  { icon: "🪶", title: "핑크 드림캐처 표시 수정", lines: ["벽에 달아도 보이지 않던 문제를 고쳤어요."] },
 ];
 
 const HIDE_KEY = `patch-notes-hidden-${PATCH_DATE}-r${PATCH_REV}`;
