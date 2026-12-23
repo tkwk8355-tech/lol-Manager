@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool, ensureSchema } from "@/lib/db";
-import { requireAuth } from "@/lib/auth";
+import { isAdminRole, requireAuth } from "@/lib/auth";
 import {
   CATALOG, CATALOG_MAP, EXPAND_PRICE, EXPAND_STEP, MAX_COPIES, MAX_ROOMS, ROOM_ADD_PRICE, ROOM_MAX_SIZE, availableCount, canBuyMore, clampRoomSize, growRoomItems, isDoll, findDoorSpot, findExitSpot, isFurniture, isOnceOnly,
   newExtraRoom, parseExtraRooms, parseRoom, priceOf, validateRoom, type RoomData,
@@ -21,15 +21,25 @@ import {
 
 export const dynamic = "force-dynamic";
 
+/** 테스트용 운영진 계정 (닉네임 + 운영진 권한 둘 다 맞아야 한다): 모든 가구 · 벽지 · 바닥을 가진 것으로 본다 (DB에 넣지 않음) */
+const ALL_ITEMS_NICKNAME = "옵타론";
+
 async function loadOwned(userId: number): Promise<Record<string, number>> {
   const [rows] = await getPool().query(
     "SELECT item_key, COUNT(*) AS n FROM user_items WHERE user_id = ? GROUP BY item_key", [userId]
   ) as [any[], unknown];
   const owned: Record<string, number> = Object.fromEntries(rows.map(r => [r.item_key, Number(r.n)]));
   // 클랜원 전용 가구: 계정 닉네임이 맞으면 1개 가진 것으로 본다 (DB에 넣지 않음)
-  const [urows] = await getPool().query("SELECT nickname FROM users WHERE id = ?", [userId]) as [any[], unknown];
+  const [urows] = await getPool().query("SELECT nickname, role FROM users WHERE id = ?", [userId]) as [any[], unknown];
   const nickname: string | null = urows[0]?.nickname ?? null;
   for (const c of CATALOG) if (c.exclusive && nickname === c.exclusive) owned[c.key] = Math.max(owned[c.key] ?? 0, 1);
+  if (nickname === ALL_ITEMS_NICKNAME && isAdminRole(urows[0]?.role)) {
+    for (const c of CATALOG) {
+      const max = isFurniture(c.cat) ? MAX_COPIES : c.cat === "wallpaper" || c.cat === "flooring" ? 1 : 0;
+      const need = max - availableCount({}, c.key); // 기본 제공 개수는 빼고 채운다
+      if (need > (owned[c.key] ?? 0)) owned[c.key] = need;
+    }
+  }
   return owned;
 }
 
