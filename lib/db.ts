@@ -937,6 +937,29 @@ async function createSchema(): Promise<void> {
   await pool.query(`ALTER TABLE user_rooms ALTER COLUMN size SET DEFAULT ${ROOM_SIZE}`); // 2026-12-04 기본 8 → 10
   await pool.query(`ALTER TABLE user_rooms ADD COLUMN IF NOT EXISTS extra_rooms TEXT NULL`); // 옆방 JSON [{wallpaper,flooring,items,size}] (방 2번부터)
 
+  // 방꾸미기 > 좋아요 (집주인 한 명에게 한 사람당 하나. PRIMARY KEY가 중복을 막는다)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS room_likes (
+      owner_id    INT NOT NULL,                  -- 집주인 users.id
+      user_id     INT NOT NULL,                  -- 누른 사람 users.id
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (owner_id, user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 방꾸미기 > 방명록 한마디
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS room_guestbook (
+      id          INT AUTO_INCREMENT PRIMARY KEY,
+      owner_id    INT NOT NULL,                  -- 집주인 users.id
+      user_id     INT NOT NULL,                  -- 글쓴이 users.id
+      message     VARCHAR(100) NOT NULL,         -- lib/roomSocialShared.ts GUESTBOOK_MAX_LEN
+      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_guestbook_owner (owner_id, id),
+      KEY idx_guestbook_user (user_id, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   // 라이어 게임 주제 · 제시어 (운영진이 라이어 게임 화면의 '주제 관리'에서 추가 · 수정)
   await pool.query(`
     CREATE TABLE IF NOT EXISTS liar_topics (

@@ -1,0 +1,43 @@
+/* 방꾸미기 좋아요 · 방명록 */
+.box { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.head h4 { margin: 0; font-size: 15px; font-weight: 800; }
+.head h4 span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.like, .likeCount { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.like {
+  height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700;
+  border: 1px solid var(--border); background: var(--card-2); color: var(--text); transition: border-color .15s, background .15s, transform .15s;
+}
+.like:hover:not(:disabled) { border-color: var(--loss-accent); }
+.like:active:not(:disabled) { transform: scale(0.96); }
+.like:focus-visible, .del:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.liked { border-color: var(--loss-accent); background: var(--loss-bg); color: var(--loss-text); }
+
+.form { display: flex; align-items: center; gap: 8px; }
+.form input {
+  flex: 1; min-width: 0; height: 38px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--card-2); color: var(--text); font: inherit; font-size: 14px;
+}
+.form input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 1px; }
+.form button { flex-shrink: 0; height: 38px; }
+.len { flex-shrink: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.error { margin: 0; font-size: 13px; font-weight: 700; color: var(--loss-text); }
+.empty { margin: 8px 0; font-size: 13.5px; color: var(--muted); text-align: center; }
+
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.list li { padding: 10px 2px; border-top: 1px solid var(--border); }
+.meta { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.meta b { min-width: 0; overflow: hidden; }
+.meta time { flex-shrink: 0; font-size: 12px; color: var(--muted); }
+.tag { flex-shrink: 0; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(var(--fg-rgb), 0.08); color: var(--muted); }
+.del { flex-shrink: 0; margin-left: auto; padding: 4px 8px; border: none; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.del:hover:not(:disabled) { background: rgba(var(--fg-rgb), 0.06); color: var(--loss-text); }
+.list p { margin: 4px 0 0 32px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.more { align-self: center; }
+
+@media (max-width: 600px) {
+  .form input { font-size: 16px; } /* 아이폰에서 입력할 때 화면이 확대되지 않게 */
+  .like { height: 40px; }
+  .del { padding: 8px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .like { transition: none; } .like:active:not(:disabled) { transform: none; } }

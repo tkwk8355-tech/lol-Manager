@@ -3,6 +3,7 @@
 // =============================================================
 // 프로필 팝업: 헤더 프로필을 누르면 뜬다.
 // - 프로필(테두리 · 닉네임 · 등급 · 포인트) + 방 구경 (보기만)
+// - 방 아래: 좋아요 · 방명록 (RoomSocial)
 // - 내 프로필이면: 방 꾸미러 가기 · 비밀번호 변경 · 로그아웃
 // - userId를 넘기면 다른 사람 프로필/방도 같은 팝업으로 볼 수 있다
 // - 헤더 안에서 열지만 화면 전체에 뜨도록 document.body에 그린다(portal)
@@ -12,6 +13,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "./AuthProvider";
 import ProfileAvatar from "./ProfileAvatar";
+import RoomSocial from "./room/RoomSocial";
 import RoomView from "./room/RoomView";
 import ChangePasswordModal from "./ChangePasswordModal";
 import type { RoomData } from "@/lib/roomShared";
@@ -73,6 +75,8 @@ export default function ProfileModal({ userId, onClose }: { userId?: number; onC
           {data ? <RoomView room={data.room} rooms={data.rooms} /> : <div className={styles.roomEmpty}>{error || "방을 불러오는 중…"}</div>}
           <span className={styles.roomLabel}>🏠 {owner?.nickname ?? ""}님의 방</span>
         </div>
+
+        {data && <RoomSocial key={data.owner.userId} ownerId={data.owner.userId} ownerName={data.owner.nickname} />}
 
         {isMe && (
           <div className={styles.actions}>

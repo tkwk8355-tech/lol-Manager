@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import styles from "./PatchNotesModal.module.css";
 
-export const PATCH_DATE = "2026-12-23";
+export const PATCH_DATE = "2026-12-25";
 /** 같은 날 내용을 고쳐서 '다시 보지 않기' 한 사람에게도 다시 보여야 할 때 숫자를 올린다 */
 const PATCH_REV = 1;
 
@@ -19,6 +19,7 @@ type Note = { icon: string; title: string; lines: string[] };
 
 // 항목마다 설명은 한 줄로 짧게 쓴다
 const TODAY_NOTES: Note[] = [
+  { icon: "💌", title: "방꾸미기 좋아요 · 방명록", lines: ["놀러 간 방에 좋아요를 누르고 방명록에 한마디를 남길 수 있어요."] },
   { icon: "🎰", title: "신규 가구 뽑기 가구 추가", lines: ["포차 · 노래방 · 공주 시리즈와 철창 · 하울 양탄자 · 혼술상까지 31종이 새로 나와요."] },
   { icon: "🏠", title: "방꾸미기 벽지 · 바닥 추가", lines: ["새 벽지 5종과 바닥 3종을 50P에 살 수 있어요."] },
   { icon: "🏘️", title: "방 전체보기", lines: ["방이 2개 이상이면 모든 방을 집 한 채처럼 한눈에 볼 수 있고, 방을 누르면 들어가요."] },

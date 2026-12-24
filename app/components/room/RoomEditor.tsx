@@ -6,6 +6,7 @@
 // - 오른쪽: 가구 / 벽지·바닥 / 프로필(아이콘 · 테두리) — 가진 건 놓기·적용·착용, 없는 건 포인트로 구매
 // - 배치는 [저장]을 눌러야 반영. 아이콘 · 테두리는 고르면 바로 반영
 // - [🚪 놀러가기]: 다른 클랜원 방 구경 (RoomVisitModal)
+// - 방 아래: 내가 받은 좋아요 수와 방명록 (RoomSocial)
 // - 가구는 R(회전)을 누를 때마다 4방향으로 돈다 (벽 쪽을 보면 뒷모습)
 // - [📐 방 넓히기]: 포인트로 가로 · 세로 EXPAND_STEP(2)칸씩 (서버에서 차감 · 크기 저장). 방마다 따로
 // - [➕ 옆방 추가]: 포인트로 방을 하나 더 (최대 MAX_ROOMS개). 메인 방 ↔ 새 방에 문이 자동으로 달린다
@@ -17,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../AuthProvider";
 import ProfileAvatar from "../ProfileAvatar";
 import HouseView from "./HouseView";
+import RoomSocial from "./RoomSocial";
 import RoomVisitModal from "./RoomVisitModal";
 import {
   CATALOG, CATALOG_MAP, EXPAND_PRICE, EXPAND_STEP, FREE_FOR_NOW, MAX_COPIES, MAX_ROOMS, ROOM_ADD_PRICE, ROOM_MAX_SIZE, availableCount, canPlace, findDoorSpot, findExitSpot, findFreeSpot, footprint, moveItem, growRoomItems,
@@ -509,6 +511,9 @@ export default function RoomEditor() {
             )}
           </div>}
           <p className={styles.hint}>{house ? "방을 누르면 들어가서 꾸밀 수 있어요 · 방 사이 벽은 낮게 보여줘서, 그 벽의 장식은 방에 들어가야 보여요" : <>가구를 눌러 선택 · 끌어서 옮기기 · R 로 4방향 회전 · 벽 장식은 벽을 따라 옮겨져요 · 러그 위엔 가구를 올릴 수 있어요{rooms.length > 1 ? " · 문 · 출구 발판을 더블클릭하면 그 방으로 넘어가요 (출구 발판은 앞쪽 바닥 끝 칸에만)" : ""}</>}</p>
+          <div className={`ui-card ${styles.social}`}>
+            <RoomSocial ownerId={data.owner.userId} ownerName={data.owner.nickname} />
+          </div>
         </div>
 
         <aside className={`ui-card ${styles.panel}`}>

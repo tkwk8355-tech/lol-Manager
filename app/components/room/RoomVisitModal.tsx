@@ -4,6 +4,7 @@
 // 방꾸미기 > 놀러가기
 // - 목록: 다른 클랜원들 (직접 꾸민 방 먼저, 최근 꾸민 순) · 닉네임 검색 · 🎲 아무 방이나
 // - 누르면 그 사람 방을 크게 보여준다 (보기만). ‹ › 로 목록 순서대로 옆집 구경
+// - 방 아래에서 좋아요를 누르고 방명록에 한마디를 남긴다 (RoomSocial)
 // - 키보드: ← → 옆집, Esc 목록으로(목록에서는 닫기)
 // - 헤더처럼 backdrop-filter 안에서도 화면 전체에 뜨도록 document.body에 그린다(portal)
 // =============================================================
@@ -11,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ProfileAvatar from "../ProfileAvatar";
+import RoomSocial from "./RoomSocial";
 import RoomView from "./RoomView";
 import type { RoomData } from "@/lib/roomShared";
 import styles from "./RoomVisitModal.module.css";
@@ -24,6 +26,8 @@ type Person = {
   itemCount: number;
   size: number; // 방 한 변 칸 수 (넓히기)
   updatedAt: string | null;
+  likes: number;
+  notes: number; // 방명록 글 수
 };
 
 const sizeText = (p: Person) => (p.size > 8 ? ` · ${p.size}×${p.size}` : "");
@@ -80,6 +84,11 @@ export default function RoomVisitModal({ onClose }: { onClose: () => void }) {
     visit(list[(idx + d + list.length) % list.length].userId);
   }, [idx, list, visit]);
 
+  // 방에서 좋아요 · 방명록이 바뀌면 목록 숫자도 맞춘다
+  const onCounts = useCallback((userId: number, likes: number, notes: number) => {
+    setPeople(list => list && list.map(p => (p.userId === userId ? { ...p, likes, notes } : p)));
+  }, []);
+
   const randomVisit = () => {
     const pool = (people ?? []).filter(p => p.decorated && p.userId !== visiting);
     const from = pool.length ? pool : (people ?? []).filter(p => p.userId !== visiting);
@@ -112,7 +121,7 @@ export default function RoomVisitModal({ onClose }: { onClose: () => void }) {
           <>
             <div className={styles.head}>
               <h3>🚪 놀러가기</h3>
-              <p>다른 클랜원의 방을 구경해 보세요. (보기만 할 수 있어요)</p>
+              <p>다른 클랜원의 방을 구경하고, 좋아요와 한마디를 남겨 보세요.</p>
             </div>
             <div className={styles.tools}>
               <input className={styles.search} placeholder="닉네임 검색" value={query} onChange={e => setQuery(e.target.value)} autoFocus />
@@ -128,6 +137,7 @@ export default function RoomVisitModal({ onClose }: { onClose: () => void }) {
                   <span className={styles.personMain}>
                     <b>{p.nickname}</b>
                     <small>{p.decorated ? `가구 ${p.itemCount}개${sizeText(p)} · ${ago(p.updatedAt)}` : `아직 기본 방${sizeText(p)}`}</small>
+                    <small className={styles.counts} aria-label={`좋아요 ${p.likes}개, 방명록 ${p.notes}개`}>❤️ {p.likes} · 💬 {p.notes}</small>
                   </span>
                 </button>
               ))}
@@ -158,6 +168,7 @@ export default function RoomVisitModal({ onClose }: { onClose: () => void }) {
               <span>{person.decorated ? `가구 ${person.itemCount}개${sizeText(person)} · ${ago(person.updatedAt)}` : `아직 기본 방이에요${sizeText(person)}`}</span>
               <button className="btn-secondary" onClick={randomVisit}>🎲 다른 방</button>
             </div>
+            <RoomSocial key={person.userId} ownerId={person.userId} ownerName={person.nickname} onCounts={onCounts} />
           </>
         )}
       </div>

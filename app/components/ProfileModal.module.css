@@ -24,6 +24,7 @@
 .tags :global(.auth-role-badge) { display: inline-block; }
 .points { font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+.modal > * { flex-shrink: 0; } /* 방명록이 길어도 방 그림이 눌리지 않고 창이 스크롤된다 */
 .roomBox { position: relative; border-radius: 14px; overflow: hidden; background: linear-gradient(180deg, #2a3348, #1a2030); border: 1px solid var(--border); }
 .roomEmpty { aspect-ratio: 592 / 422; display: grid; place-items: center; color: rgba(255, 255, 255, 0.6); font-size: 14px; }
 .roomLabel {

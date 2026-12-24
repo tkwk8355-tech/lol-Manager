@@ -17,6 +17,8 @@
 .canvas { width: 100%; height: auto; display: block; aspect-ratio: 720 / 486; /* = roomRender ROOM_W / ROOM_H (기본 10칸) */ touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
 .hint { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
 
+.social { margin-top: 6px; padding: 16px; }
+
 .toolbar {
   position: absolute; top: 12px; left: 12px; display: flex; align-items: center; gap: 6px; line-height: 1.2;
   padding: 6px 6px 6px 12px; border-radius: 12px; background: rgba(14, 18, 27, 0.88); color: #eef2f8;

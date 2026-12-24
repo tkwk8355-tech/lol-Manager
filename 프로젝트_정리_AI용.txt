@@ -131,7 +131,7 @@ Manager/
   · 이벤트: auction_sessions/players/bids/roster/intro/banner, solorank_sessions/participants/games
   · 미니게임: aim/tetris/apple/bamboo/memory/sichuan/spot_records, omok_games, janggi_games,
     lottery_boards/cells/wins, gacha_coupons, minigame_weekly_rewards
-  · 방꾸미기: user_items, user_rooms
+  · 방꾸미기: user_items, user_rooms, room_likes(좋아요), room_guestbook(방명록)
   · 기타: champions, solo_sync_runs, app_migrations
 - 포인트 차감은 항상 "트랜잭션 + 조건부 UPDATE(잔액 ≥ 금액)"로 처리해 마이너스 방지.
 
@@ -176,7 +176,7 @@ Manager/
 - 경품뽑기: 20×20칸, 1회 100P, 실제 경품(1·2등은 운영진이 전달 처리)
 - 가챠샵: 연출만 있고 GACHA_ENABLED=false 로 잠금(패치 예정)
 - 틀린그림 찾기: SPOT_ENABLED=false 로 보류
-- 방꾸미기: 가구 배치, 프로필 아이콘/테두리 구매, 방 넓히기, 다른 사람 방 놀러가기.
+- 방꾸미기: 가구 배치, 프로필 아이콘/테두리 구매, 방 넓히기, 다른 사람 방 놀러가기, 좋아요 · 방명록.
   FREE_FOR_NOW 스위치로 무료 기간 관리 (lib/roomShared.ts)
 - 폭탄돌리기는 삭제됨([49]).
 - 서버를 재시작하면 메모리 방은 사라짐 (오목 판돈 등은 다음 요청 때 자동 반환 처리).

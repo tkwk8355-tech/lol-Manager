@@ -40,10 +40,13 @@
 .personMain b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .personMain small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+.personMain .counts { font-variant-numeric: tabular-nums; }
+
 /* ---------- 방 구경 ---------- */
 .visitBar { display: flex; align-items: center; gap: 12px; padding-right: 36px; }
 .visitWho { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; }
 .visitWho b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal > * { flex-shrink: 0; } /* 방명록이 길어도 방 그림이 눌리지 않고 창이 스크롤된다 */
 .stage {
   position: relative; border-radius: 14px; overflow: hidden;
   background: linear-gradient(180deg, #2a3348, #1a2030); border: 1px solid var(--border);

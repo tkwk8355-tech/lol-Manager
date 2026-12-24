@@ -2622,3 +2622,27 @@ chore(spot): 다른 곳이 5곳 미만인 그림 16장 삭제
 
 [변경 파일]
 - lib/spotPhotos.ts, public/spot/
+
+--------------------------------------------------
+[108] 방꾸미기 좋아요 · 방명록  (2026-12-25)
+--------------------------------------------------
+[커밋 메시지]
+feat(room): 놀러 간 방에 좋아요와 방명록 한마디 남기기
+
+- 좋아요: 집주인 한 명에게 한 사람당 하나, 다시 누르면 취소, 자기 집에는 못 누름
+- 방명록: 100자까지 한 줄 글, 최신순 10개씩 더 보기, 한 번 남기면 10초 뒤에 다시 (어느 집이든 같이 셈)
+- 삭제는 글쓴이 · 집주인 · 운영진(부운영진 포함), 집주인도 자기 방명록에 남길 수 있음 ('집주인' 표시)
+- 놀러가기 목록에 좋아요 · 방명록 수, 놀러가기 방 · 프로필 팝업 · 내 방 꾸미기 아래에 방명록 표시
+- 포인트 보상 없음, 패치 노트(2026-12-25)에 추가 (아직 배포 안 된 방꾸미기 항목은 그대로 둠)
+
+[변경 파일]
+- lib/roomSocialShared.ts(새 파일), app/api/room/social/route.ts(새 파일)
+- app/components/room/RoomSocial.tsx(새 파일), RoomSocial.module.css(새 파일)
+- lib/db.ts, app/api/room/visit/route.ts
+- app/components/room/RoomVisitModal.tsx, RoomVisitModal.module.css, RoomEditor.tsx, RoomEditor.module.css
+- app/components/ProfileModal.tsx, ProfileModal.module.css, app/components/PatchNotesModal.tsx
+- 프로젝트_정리_AI용.txt
+
+[참고]
+- 새 테이블 room_likes, room_guestbook 은 서버 첫 요청 때 자동으로 생김 (따로 SQL 실행 불필요)
+- 탈퇴한 계정이 남긴 좋아요 · 글은 화면과 개수에서 빠짐
