@@ -4,6 +4,7 @@ import {
   BoardgameError, chat, createRoom, joinRoom, leaveRoom, listRooms, setReady, startGame, syncRoom,
   splendorBuy, splendorDiscard, splendorPass, splendorReserve, splendorTake,
   jungleGive, jungleGuess, junglePass, junglePeek,
+  mysteryAccuse, mysteryEnd, mysteryGuess, mysteryMove, mysteryShow,
 } from "@/lib/boardgameGame";
 
 // =============================================================
@@ -13,6 +14,7 @@ import {
 //   방: create { name, game } | join | leave | sync | ready { ready } | start | chat { text }
 //   스플렌더: take { gems: Gem[] } | reserve { cardId } 또는 { tier } | buy { cardId } | discard { color } | pass
 //   정글 포커: jgive { card, to, claim } | jguess { saidTrue } | jpeek | jpass { to, claim }
+//   비법 도둑: mmove { place } | mguess { person, tool } | mshow { card } | maccuse { person, tool, place } | mend
 // =============================================================
 
 export const dynamic = "force-dynamic";
@@ -21,6 +23,7 @@ type Body = {
   action?: string; roomId?: unknown; name?: unknown; game?: unknown; ready?: unknown; text?: unknown;
   gems?: unknown; cardId?: unknown; tier?: unknown; color?: unknown;
   card?: unknown; to?: unknown; claim?: unknown; saidTrue?: unknown;
+  person?: unknown; tool?: unknown; place?: unknown;
 };
 
 const toErrorResponse = (err: unknown) => {
@@ -30,7 +33,7 @@ const toErrorResponse = (err: unknown) => {
 };
 
 // 자주 오는 요청(폴링 · 게임 행동 · 채팅)은 DB 조회 없이 쿠키 서명만 확인한다.
-const FAST = new Set(["sync", "chat", "take", "reserve", "buy", "discard", "pass", "jgive", "jguess", "jpeek", "jpass"]);
+const FAST = new Set(["sync", "chat", "take", "reserve", "buy", "discard", "pass", "jgive", "jguess", "jpeek", "jpass", "mmove", "mguess", "mshow", "maccuse", "mend"]);
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
@@ -59,6 +62,11 @@ export async function POST(req: NextRequest) {
         case "jguess": return NextResponse.json({ room: jungleGuess(uid, roomId, body.saidTrue) });
         case "jpeek": return NextResponse.json({ room: junglePeek(uid, roomId) });
         case "jpass": return NextResponse.json({ room: junglePass(uid, roomId, body.to, body.claim) });
+        case "mmove": return NextResponse.json({ room: mysteryMove(uid, roomId, body.place) });
+        case "mguess": return NextResponse.json({ room: mysteryGuess(uid, roomId, body.person, body.tool) });
+        case "mshow": return NextResponse.json({ room: mysteryShow(uid, roomId, body.card) });
+        case "maccuse": return NextResponse.json({ room: mysteryAccuse(uid, roomId, body.person, body.tool, body.place) });
+        case "mend": return NextResponse.json({ room: mysteryEnd(uid, roomId) });
         default: return NextResponse.json({ room: splendorPass(uid, roomId) });
       }
     }

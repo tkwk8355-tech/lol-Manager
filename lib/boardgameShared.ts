@@ -1,6 +1,6 @@
 // =============================================================
 // 보드게임 방: 서버 · 화면이 함께 쓰는 게임 목록 · 타입 (lib/boardgameGame.ts 참고)
-// - 방을 만들 때 어떤 보드게임을 할지 고른다. 스플렌더 · 정글 포커.
+// - 방을 만들 때 어떤 보드게임을 할지 고른다. 스플렌더 · 정글 포커 · 비법 도둑.
 // - 새 보드게임을 넣으려면: BOARD_GAMES 에 한 줄 + lib/<게임>Engine.ts + 화면 컴포넌트,
 //   그리고 boardgameGame.ts / BoardgameGame.tsx 의 game 분기에 연결한다.
 // =============================================================
@@ -9,8 +9,10 @@ import type { SplendorView } from "./splendorShared";
 import { SPLENDOR_MAX_PLAYERS, SPLENDOR_MIN_PLAYERS } from "./splendorShared";
 import type { JungleView } from "./jungleShared";
 import { JUNGLE_ENABLED, JUNGLE_MAX_PLAYERS, JUNGLE_MIN_PLAYERS } from "./jungleShared";
+import type { MysteryView } from "./mysteryShared";
+import { MYSTERY_MAX_PLAYERS, MYSTERY_MIN_PLAYERS } from "./mysteryShared";
 
-export type BoardGameId = "splendor" | "jungle";
+export type BoardGameId = "splendor" | "jungle" | "mystery";
 
 export type BoardGameInfo = {
   id: BoardGameId;
@@ -37,6 +39,11 @@ export const BOARD_GAMES: BoardGameInfo[] = [
     id: "jungle", title: "정글 포커", icon: "🐺", soon: !JUNGLE_ENABLED,
     desc: "정글 몬스터 카드를 건네며 이름을 말해요 · 거짓말을 맞히거나 넘기고, 같은 몬스터 4장이 쌓이면 패배",
     min: JUNGLE_MIN_PLAYERS, max: JUNGLE_MAX_PLAYERS, minutes: "10~20분", art: ["🐉", "🃏", "👑"],
+  },
+  {
+    id: "mystery", title: "비법 도둑", icon: "🏮",
+    desc: "야시장에서 사라진 비법 소스! 누가 · 무엇으로 · 어디에 숨겼는지 먼저 밝히면 승리",
+    min: MYSTERY_MIN_PLAYERS, max: MYSTERY_MAX_PLAYERS, minutes: "20~40분", art: ["🏮", "🔍", "🤫"],
   },
 ];
 
@@ -80,6 +87,7 @@ export type BoardgameRoomView = {
   endReason: BoardgameEndReason | null;
   splendor: SplendorView | null;
   jungle: JungleView | null;
+  mystery: MysteryView | null;
   chat: BoardgameChat[];
   serverNow: number;
 };

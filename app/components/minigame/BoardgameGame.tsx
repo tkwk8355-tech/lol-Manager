@@ -4,6 +4,7 @@
 // 미니게임: 보드게임 (온라인 · 폰 가능)
 // - 방 목록 → 방 만들기(어떤 보드게임을 할지 고르기) → 방장 말고 모두 '준비 완료' → 방장이 시작
 // - 지금 고를 수 있는 보드게임: 스플렌더 (2~4명, SplendorBoard.tsx) · 정글 포커 (3~6명, JungleBoard.tsx)
+//   · 비법 도둑 (2~5명, MysteryBoard.tsx) — 새로고침해도 나가지지 않고 15초 안에 돌아오면 이어진다
 // - 0.6초마다 서버에 살아 있다고 알리고 방 상태를 받아온다. 채팅은 언제나 쓸 수 있다.
 // =============================================================
 
@@ -12,16 +13,23 @@ import { useAuth } from "../AuthProvider";
 import styles from "./BoardgameGame.module.css";
 import SplendorBoard from "./SplendorBoard";
 import JungleBoard from "./JungleBoard";
+import MysteryBoard, { MysteryRules } from "./MysteryBoard";
 import {
   BOARD_GAMES, CHAT_MAX_LEN, TURN_MS, boardGameInfo, youtubeUrl,
   type BoardGameId, type BoardgameRoomSummary, type BoardgameRoomView, type BoardgameStatus,
 } from "@/lib/boardgameShared";
 import { MAX_RESERVED, MAX_TOKENS, TAKE_TWO_MIN, WIN_POINTS } from "@/lib/splendorShared";
 import { JUNGLE_COPIES, JUNGLE_GIVE_MS, JUNGLE_LOSE_COUNT, JUNGLE_MONSTERS, JUNGLE_RESPOND_MS } from "@/lib/jungleShared";
+import { MYSTERY_TURN_MS } from "@/lib/mysteryShared";
 
 const API = "/api/minigame/boardgame";
 const SYNC_MS = 600;
 const LIST_MS = 2_000;
+/** 비법 도둑: 게임 중 새로고침했을 때 돌아올 방 번호 (이 탭에서만) */
+const RESUME_KEY = "boardgame-resume-room";
+const setResume = (roomId: number | null) => {
+  try { if (roomId === null) sessionStorage.removeItem(RESUME_KEY); else sessionStorage.setItem(RESUME_KEY, String(roomId)); } catch { /* 무시 */ }
+};
 
 const STATUS_LABEL: Record<BoardgameStatus, string> = { lobby: "대기 중", playing: "게임 중", done: "게임 끝" };
 
@@ -35,8 +43,13 @@ const post = async (body: Record<string, unknown>) => {
 export default function BoardgameGame() {
   const [roomId, setRoomId] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    let saved = 0;
+    try { saved = Number(sessionStorage.getItem(RESUME_KEY)); } catch { /* 무시 */ }
+    if (saved > 0) setRoomId(saved);
+  }, []);
   const enter = useCallback((id: number) => { setNotice(""); setRoomId(id); }, []);
-  const exit = useCallback((message?: string) => { setRoomId(null); setNotice(message ?? ""); }, []);
+  const exit = useCallback((message?: string) => { setResume(null); setRoomId(null); setNotice(message ?? ""); }, []);
   return roomId === null ? <RoomList notice={notice} onEnter={enter} /> : <BoardgameRoom roomId={roomId} onExit={exit} />;
 }
 
@@ -146,6 +159,10 @@ function RoomList({ notice, onEnter }: { notice: string; onEnter: (id: number) =
           </ol>
         </div>
       )}
+      <div className={`ui-card ${styles.rules}`}>
+        <h4>🏮 비법 도둑 규칙</h4>
+        <MysteryRules />
+      </div>
       <p className={styles.dim}>클랜 포인트와는 상관없어요. 게임 중에 들어오면 구경하다가 다음 판부터 참여해요.</p>
     </div>
   );
@@ -192,13 +209,18 @@ function BoardgameRoom({ roomId, onExit }: { roomId: number; onExit: (message?: 
     return () => { running = false; clearInterval(t); clearInterval(tick); };
   }, [roomId, apply, onExit]);
 
+  // 비법 도둑은 게임 중에 새로고침해도 이어서 할 수 있게 나가기를 보내지 않는다 (안 돌아오면 서버가 15초 뒤 내보낸다)
+  const keepSeat = view?.game === "mystery" && view.status === "playing";
+  useEffect(() => { if (view) setResume(keepSeat ? roomId : null); }, [view, keepSeat, roomId]);
+
   useEffect(() => {
+    if (keepSeat) return;
     const leave = () => {
       fetch(API, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "leave", roomId }) }).catch(() => {});
     };
     window.addEventListener("pagehide", leave);
     return () => window.removeEventListener("pagehide", leave);
-  }, [roomId]);
+  }, [roomId, keepSeat]);
 
   const lastChatId = view?.chat[view.chat.length - 1]?.id ?? 0;
   useEffect(() => {
@@ -221,7 +243,7 @@ function BoardgameRoom({ roomId, onExit }: { roomId: number; onExit: (message?: 
   };
   const leave = async () => {
     if (view?.status === "playing" && view.members.find(m => m.userId === myId)?.playing
-      && !window.confirm(view.game === "jungle" ? "게임 중에 나가면 내 손패는 버려지고 다시 들어올 수 없어요. 나갈까요?" : "게임 중에 나가면 내 토큰은 은행으로 돌아가고 다시 들어올 수 없어요. 나갈까요?")) return;
+      && !window.confirm(view.game === "mystery" ? "게임 중에 나가면 내 카드가 모두에게 공개되고 이번 판에는 다시 참여할 수 없어요. 나갈까요?" : view.game === "jungle" ? "게임 중에 나가면 내 손패는 버려지고 다시 들어올 수 없어요. 나갈까요?" : "게임 중에 나가면 내 토큰은 은행으로 돌아가고 다시 들어올 수 없어요. 나갈까요?")) return;
     await post({ action: "leave", roomId }).catch(() => {});
     onExit();
   };
@@ -278,6 +300,12 @@ function BoardgameRoom({ roomId, onExit }: { roomId: number; onExit: (message?: 
         <JungleBoard
           view={view.jungle} myId={myId} nameOf={nameOf}
           live={view.status === "playing"} turnLeft={turnLeft} turnMs={view.turnMs || JUNGLE_GIVE_MS} act={act}
+        />
+      )}
+      {view.mystery && view.status !== "lobby" && (
+        <MysteryBoard
+          view={view.mystery} myId={myId}
+          live={view.status === "playing"} turnLeft={turnLeft} turnMs={view.turnMs || MYSTERY_TURN_MS} act={act}
         />
       )}
       {view.status === "done" && view.endReason === "tooFew" && <div className={styles.error}>사람이 너무 적어져서 게임이 끝났어요.</div>}

@@ -2646,3 +2646,28 @@ feat(room): 놀러 간 방에 좋아요와 방명록 한마디 남기기
 [참고]
 - 새 테이블 room_likes, room_guestbook 은 서버 첫 요청 때 자동으로 생김 (따로 SQL 실행 불필요)
 - 탈퇴한 계정이 남긴 좋아요 · 글은 화면과 개수에서 빠짐
+
+--------------------------------------------------
+[109] 보드게임 비법 도둑 추가  (2026-12-25)
+--------------------------------------------------
+[커밋 메시지]
+feat(boardgame): 야시장 추리 게임 '비법 도둑' 추가 (2~5명)
+
+- 인물 6 · 도구 6 · 장소 8 중 숨긴 3장을 먼저 밝히면 승리: 발걸음 이동 → 추리 → 차례로 반박 → 최종 고발
+- 2명일 때는 차례 없는 '야시장 관리인'이 카드를 갖고 반박에 낌
+- 차례 90초, 반박 30초(그동안 차례 시간은 멈추고, 끝나면 최소 20초), 나간 사람의 카드는 모두에게 공개
+- 정답 · 남의 손패 · 남이 본 카드는 서버가 응답에 아예 넣지 않음 (구경하는 사람도 같음), 정답은 끝난 뒤에만 보냄
+- 추리 수첩: 확실한 칸은 자동 표시, 나머지는 X → ? → O 메모 (브라우저에 판마다 저장)
+- 비법 도둑만 게임 중에 새로고침해도 나가지지 않고, 15초 안에 돌아오면 이어서 할 수 있음
+- 인물 · 도구 · 장소 그림은 직접 그린 SVG, 포인트 보상 없음 (다른 보드게임과 같음)
+- 패치 노트(2026-12-25)에 추가하고 PATCH_REV 를 2로 올림 (숨긴 사람에게도 다시 보임)
+
+[변경 파일]
+- lib/mysteryShared.ts(새 파일), lib/mysteryEngine.ts(새 파일)
+- app/components/minigame/MysteryBoard.tsx(새 파일), MysteryBoard.module.css(새 파일), mysteryArt.tsx(새 파일)
+- lib/boardgameShared.ts, lib/boardgameGame.ts, app/api/minigame/boardgame/route.ts
+- app/components/minigame/BoardgameGame.tsx, app/content/ContentHub.tsx, app/components/PatchNotesModal.tsx
+- 프로젝트_정리_AI용.txt
+
+[참고]
+- DB 변경 없음. 방은 다른 보드게임처럼 서버 메모리에만 있어서 서버를 재시작하면 사라짐
