@@ -324,7 +324,7 @@ export const CATALOG: CatalogItem[] = [
   { key: "nw_karaoke_sofa", name: "노래방 소파", cat: "floor", price: 0, w: 3, d: 1, h: 1.2, gacha: "new" },
   { key: "nw_karaoke_table1", name: "노래방 안주 테이블", cat: "floor", price: 0, w: 2, d: 1, h: 1.2, gacha: "new" },
   { key: "nw_karaoke_table2", name: "노래방 과일 테이블", cat: "floor", price: 0, w: 2, d: 1, h: 1.0, gacha: "new" },
-  { key: "nw_karaoke_table3", name: "노래방 마이크 테이블", cat: "floor", price: 0, w: 2, d: 1, h: 0.8, gacha: "new" },
+  { key: "nw_karaoke_table3", name: "노래방 마이크 테이블", cat: "floor", price: 0, w: 2, d: 1, h: 0.45, gacha: "new" },
   { key: "nw_karaoke_purple", name: "노래방 기계 (퍼플)", cat: "floor", price: 0, w: 3, d: 1, h: 2.45, gacha: "new" },
   { key: "nw_karaoke_green", name: "노래방 기계 (그린)", cat: "floor", price: 0, w: 3, d: 1, h: 2.4, gacha: "new" },
   { key: "nw_karaoke_speaker", name: "노래방 스피커", cat: "floor", price: 0, w: 1, d: 1, h: 1.9, gacha: "new" },
