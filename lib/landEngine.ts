@@ -8,13 +8,13 @@
 import { randomBytes, randomInt } from "crypto";
 import { BoardgameError } from "./boardgameShared";
 import {
-  AIRPORT_FEE, AIRPORT_MAX_STEPS, CARD_MS, CELL_COUNT, CUSTOMS_RATE, DICE_MS, LAND_CELLS, LAND_DEBT_MS, LAND_PICK_MS, LAND_ROLL_MS, LAND_ROUNDS,
+  AIRPORT_FEE, AIRPORT_MAX_STEPS, CARD_MS, CELL_COUNT, CUSTOMS_RATE, DEPOSIT, DEPOSIT_BACK, DICE_MS, LAND_CELLS, LAND_DEBT_MS, LAND_PICK_MS, LAND_ROLL_MS, LAND_ROUNDS,
   LEVELS, MAX_LEVEL, POSTCARDS, LATE_BONUS, SALARY, START_CASH,
   canBuildAt, cellsOf, costOf, countryAt, eul, investedOf, sellPriceOf, stepMs, takeoverPriceOf, tollOf, worthOf,
   type Lands, type LandMove, type LandPhase, type LandRoll, type LandView,
 } from "./landShared";
 
-type Player = { userId: number; piece: number; cash: number; pos: number; oneDie: boolean; coupon: boolean; out: "bankrupt" | "left" | null };
+type Player = { userId: number; piece: number; cash: number; pos: number; oneDie: boolean; coupon: boolean; saving: boolean; out: "bankrupt" | "left" | null };
 type Debt = { amount: number; to: number[]; reason: string; thenTakeover: boolean };
 
 export type LandState = {
@@ -56,7 +56,7 @@ export const alive = (s: LandState) => s.order.filter(id => !s.players[id].out);
 export const createLand = (playerIds: number[], names: (id: number) => string): LandState => {
   const order = shuffle(playerIds);
   const players: Record<number, Player> = {};
-  order.forEach((id, i) => { players[id] = { userId: id, piece: i, cash: START_CASH + i * LATE_BONUS, pos: 0, oneDie: false, coupon: false, out: null }; });
+  order.forEach((id, i) => { players[id] = { userId: id, piece: i, cash: START_CASH + i * LATE_BONUS, pos: 0, oneDie: false, coupon: false, saving: false, out: null }; });
   return {
     gameKey: randomBytes(6).toString("hex"),
     order, players, lands: {}, phase: "roll", turn: order[0], again: false, usedAgain: false, round: 1,
@@ -154,7 +154,10 @@ const walk = (s: LandState, steps: number, notes: string[]) => {
   for (let i = 0; i < Math.abs(steps); i++) {
     p.pos = (p.pos + dir + CELL_COUNT) % CELL_COUNT;
     path.push(p.pos);
-    if (dir > 0 && p.pos === 0) { p.cash += SALARY; notes.push(`우리 집을 지나 용돈 ${SALARY}만을 받았어요.`); }
+    if (dir > 0 && p.pos === 0) {
+      p.cash += SALARY; notes.push(`우리 집을 지나 용돈 ${SALARY}만을 받았어요.`);
+      if (p.saving) { p.saving = false; p.cash += DEPOSIT_BACK; notes.push(`여행 적금 ${DEPOSIT_BACK}만도 찾았어요!`); }
+    }
   }
   s.moves.push({ id: s.nextId++, userId: p.userId, path });
   if (s.moves.length > 12) s.moves.shift();
@@ -188,6 +191,10 @@ const land = (s: LandState, notes: string[]) => {
     case "airport":
       if (p.cash >= AIRPORT_FEE) setPhase(s, "airport");
       else endMove(s);
+      return;
+    case "bank":
+      if (!p.saving && p.cash >= DEPOSIT) setPhase(s, "bank");
+      else { if (p.saving) notes.push("이미 적금을 들고 있어요."); endMove(s); }
       return;
     case "storm":
       p.oneDie = true;
@@ -291,13 +298,13 @@ export const rollDice = (s: LandState, userId: number, count: unknown): LandResu
   return { text, notes };
 };
 
-/** 사기 · 짓기 · 사들이기 묻는 말에 답한다 */
+/** 사기 · 짓기 · 사들이기 · 적금 묻는 말에 답한다 */
 export const answer = (s: LandState, userId: number, yes: unknown): LandResult => {
-  const p = must(s, userId, ["buy", "build", "takeover"]);
+  const p = must(s, userId, ["buy", "build", "takeover", "bank"]);
   const cell = p.pos, name = cellName(cell), phase = s.phase;
   if (yes !== true) {
     endMove(s);
-    return { text: phase === "buy" ? `${eul(name)} 사지 않았어요.` : phase === "build" ? "건물을 짓지 않았어요." : `${eul(name)} 사들이지 않았어요.`, notes: [] };
+    return { text: phase === "buy" ? `${eul(name)} 사지 않았어요.` : phase === "build" ? "건물을 짓지 않았어요." : phase === "bank" ? "적금을 들지 않았어요." : `${eul(name)} 사들이지 않았어요.`, notes: [] };
   }
   let text: string;
   if (phase === "buy") {
@@ -305,6 +312,11 @@ export const answer = (s: LandState, userId: number, yes: unknown): LandResult =
     p.cash -= cost;
     s.lands[cell] = { owner: userId, level: 0 };
     text = `🚩 ${name} 구입 (−${cost}만)`;
+    if (canBuildAt(s.lands, userId, p.cash, cell)) { setPhase(s, "build"); return { text, notes: [] }; } // 산 자리에서 바로 카페까지
+  } else if (phase === "bank") {
+    p.cash -= DEPOSIT;
+    p.saving = true;
+    text = `🐷 여행 적금 들기 (−${DEPOSIT}만)`;
   } else if (phase === "build") {
     text = buildAt(s, p, cell);
   } else {

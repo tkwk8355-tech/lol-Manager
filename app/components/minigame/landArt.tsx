@@ -117,6 +117,13 @@ export function SpecialIcon({ kind, className }: { kind: SpecialKind; className?
           <path d="M55 17q-14-9-27-3Q12 21 13 35t16 15" /><path d="M9 47q14 9 27 3 16-7 15-21T35 14" /><circle cx="32" cy="32" r="6" fill="#fff" />
         </g>
       )}
+      {kind === "bank" && (
+        <g {...line}>
+          <path d="M12 34q0-14 20-14 8 0 13 3l7-5v10q4 3 5 7h4v9h-5q-3 5-8 7v7h-8v-5H26v5h-8v-8q-6-5-6-16z" fill="#f59ab5" />
+          <path d="M12 32q-7-1-6-7" fill="none" /><path d="M27 26h12" fill="none" /><circle cx="47" cy="34" r="1.5" fill={INK} />
+          <circle cx="33" cy="11" r="7" fill="#f3b61f" />
+        </g>
+      )}
       {kind === "customs" && (
         <g {...line}>
           <path d="M9 22h46v32H9z" fill="#c58a4a" /><path d="M24 22v-9h16v9" fill="none" /><path d="M9 36h46" fill="none" />
@@ -131,22 +138,23 @@ const PIPS: Record<number, [number, number][]> = {
   1: [[32, 32]], 2: [[19, 19], [45, 45]], 3: [[18, 18], [32, 32], [46, 46]], 4: [[19, 19], [45, 19], [19, 45], [45, 45]],
   5: [[18, 18], [46, 18], [32, 32], [18, 46], [46, 46]], 6: [[19, 16], [45, 16], [19, 32], [45, 32], [19, 48], [45, 48]],
 };
-export function Die({ n, className }: { n: number; className?: string }) {
+/** 주사위 한 면 (정육면체는 LandBoard.tsx 의 Cube) */
+export function DieFace({ n }: { n: number }) {
   return (
-    <svg viewBox="0 0 64 64" className={className} role="img" aria-label={`주사위 ${n}`}>
-      <rect x="3" y="3" width="58" height="58" rx="13" fill="#fff" {...line} />
-      {PIPS[n]?.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={n === 1 ? 8 : 5.5} fill={n === 1 ? "#e2473f" : INK} />)}
+    <svg viewBox="0 0 64 64" aria-hidden>
+      <rect x="1" y="1" width="62" height="62" rx="9" fill="#fff" stroke="#c9bfa8" strokeWidth="2" />
+      {PIPS[n].map(([x, y], i) => <circle key={i} cx={x} cy={y} r={n === 1 ? 9 : 6} fill={n === 1 ? "#e2473f" : INK} />)}
     </svg>
   );
 }
 
 /** 가운데 배경: 위도 · 경도 선만 있는 지구와 점선 항로 */
-export function Globe({ className }: { className?: string }) {
+export function Globe() {
   return (
-    <svg viewBox="0 0 400 400" className={className} aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
+    <g fill="none" stroke="currentColor" strokeWidth="2.5">
       <circle cx="200" cy="200" r="180" /><ellipse cx="200" cy="200" rx="120" ry="180" /><ellipse cx="200" cy="200" rx="50" ry="180" />
       <path d="M20 200h360M44 110q156 46 312 0M44 290q156-46 312 0" />
       <path d="M30 250Q190 20 372 150" strokeWidth="4" strokeDasharray="4 12" strokeLinecap="round" />
-    </svg>
+    </g>
   );
 }

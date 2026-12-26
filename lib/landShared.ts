@@ -1,13 +1,14 @@
 // =============================================================
 // 보드게임 · 지구 한 바퀴 — 서버 · 화면이 함께 쓰는 판 · 가격 · 타입 (진행은 lib/landEngine.ts)
 // 규칙
-// - 2~4명. 28칸을 돌며 나라를 사고, 건물을 올리고, 남이 오면 통행료를 받는다. 돈 단위는 '만'.
+// - 2~4명. 36칸을 돌며 나라를 사고, 건물을 올리고, 남이 오면 통행료를 받는다. 돈 단위는 '만'.
 // - 내 차례: 주사위를 1개 굴릴지 2개 굴릴지 고른다. 2개가 같은 눈이면 한 번 더 (한 차례에 한 번만).
-// - 빈 나라: 살 수 있다. 내 나라: 건물을 한 단계 올린다 (카페 → 리조트 → 전망탑).
+// - 빈 나라: 살 수 있고, 산 자리에서 바로 카페를 지을 수 있다. 내 나라: 건물을 한 단계 올린다 (카페 → 리조트 → 전망탑).
 // - 남의 나라: 통행료를 낸다. 전망탑이 없으면 투자한 돈의 2배로 사들일 수도 있다.
-// - 한 대륙(4개국)에서 3곳을 가지면 통행료 1.5배, 4곳이면 2배.
+// - 한 대륙(5개국)에서 3곳을 가지면 통행료 1.5배, 5곳이면 2배.
 // - 우리 집: 지나거나 도착하면 용돈. 딱 도착하면 내 나라 아무 곳이나 한 단계 지을 수 있다.
 // - 환승 공항: 요금을 내고 1~6칸 앞을 골라 간다. 태풍: 다음 차례는 주사위 1개. 세관: 가진 현금의 10%.
+//   여행 적금: 10만을 맡기면 다음에 우리 집을 지날 때 25만으로 돌려받는다 (한 번에 하나만).
 // - 돈이 모자라면 나라를 팔아 갚고, 다 팔아도 모자라면 파산. 혼자 남거나 20라운드가 끝나면 재산이 많은 사람이 승리.
 // - 이름 · 칸 순서 · 가격 · 엽서 문구 · 말은 이 사이트에서 새로 만든 것이다.
 // =============================================================
@@ -15,12 +16,14 @@
 export const LAND_MIN_PLAYERS = 2;
 export const LAND_MAX_PLAYERS = 4;
 export const LAND_ROUNDS = 20;
-export const START_CASH = 200;
+export const START_CASH = 220;
 /** 늦게 시작하는 자리일수록 더 받는 돈 (먼저 시작하면 좋은 땅을 먼저 사서 유리하다) */
 export const LATE_BONUS = 15;
-export const SALARY = 20;
+export const SALARY = 25;
 export const AIRPORT_FEE = 8;
 export const AIRPORT_MAX_STEPS = 6;
+export const DEPOSIT = 10;
+export const DEPOSIT_BACK = 25;
 export const CUSTOMS_RATE = 0.1;
 export const SELL_RATE = 0.7;
 export const TAKEOVER_RATE = 2;
@@ -40,7 +43,7 @@ export const CONTINENTS: Record<Continent, { name: string; color: string }> = {
 };
 
 export type CountryCell = { kind: "country"; name: string; flag: string; continent: Continent; price: number };
-export type SpecialKind = "home" | "postcard" | "airport" | "storm" | "customs";
+export type SpecialKind = "home" | "postcard" | "airport" | "storm" | "customs" | "bank";
 export type LandCell = CountryCell | { kind: SpecialKind; name: string };
 
 const c = (name: string, flag: string, continent: Continent, price: number): CountryCell => ({ kind: "country", name, flag, continent, price });
@@ -51,28 +54,36 @@ export const LAND_CELLS: LandCell[] = [
   c("팔라우", "pw", "oceania", 12),
   c("피지", "fj", "oceania", 14),
   { kind: "postcard", name: "엽서" },
+  c("사모아", "ws", "oceania", 16),
   c("뉴질랜드", "nz", "oceania", 20),
   c("호주", "au", "oceania", 24),
+  { kind: "bank", name: "여행 적금" },
+  c("가나", "gh", "africa", 16),
+  c("케냐", "ke", "africa", 18),
   { kind: "airport", name: "환승 공항" },
-  c("케냐", "ke", "africa", 16),
-  c("모로코", "ma", "africa", 18),
+  c("모로코", "ma", "africa", 20),
   c("이집트", "eg", "africa", 24),
-  { kind: "customs", name: "세관" },
   c("남아공", "za", "africa", 26),
+  { kind: "postcard", name: "엽서" },
   c("베트남", "vn", "asia", 20),
   c("태국", "th", "asia", 24),
-  { kind: "postcard", name: "엽서" },
+  c("인도", "in", "asia", 26),
+  { kind: "storm", name: "태풍" },
   c("일본", "jp", "asia", 32),
   c("대한민국", "kr", "asia", 40),
-  { kind: "storm", name: "태풍" },
+  c("페루", "pe", "america", 22),
+  { kind: "postcard", name: "엽서" },
   c("멕시코", "mx", "america", 24),
   c("브라질", "br", "america", 28),
-  { kind: "airport", name: "환승 공항" },
+  { kind: "bank", name: "여행 적금" },
   c("캐나다", "ca", "america", 32),
   c("미국", "us", "america", 38),
+  { kind: "airport", name: "환승 공항" },
   c("스페인", "es", "europe", 28),
+  c("독일", "de", "europe", 32),
   { kind: "postcard", name: "엽서" },
   c("이탈리아", "it", "europe", 32),
+  { kind: "customs", name: "세관" },
   c("프랑스", "fr", "europe", 36),
   c("영국", "gb", "europe", 38),
 ];
@@ -106,7 +117,7 @@ export type Lands = Record<number, Land>;
 
 export const continentBonus = (lands: Lands, owner: number, k: Continent) => {
   const n = continentCells(k).filter(i => lands[i]?.owner === owner).length;
-  return n >= 4 ? 2 : n === 3 ? 1.5 : 1;
+  return n >= 5 ? 2 : n >= 3 ? 1.5 : 1;
 };
 export const tollOf = (lands: Lands, cell: number) => {
   const land = lands[cell], country = countryAt(cell);
@@ -142,21 +153,21 @@ export const POSTCARDS: Postcard[] = [
 
 /** 말이 한 번 움직이는 데 걸리는 시간 (화면 애니메이션 · 서버 제한 시간 여유가 같이 쓴다) */
 export const stepMs = (steps: number) => (steps > 12 ? 90 : 190);
-export const DICE_MS = 800;
+export const DICE_MS = 1300;
 /** 엽서를 읽을 틈 */
 export const CARD_MS = 1500;
 
 /**
- * roll 굴리기 · buy 빈 나라 사기 · build 내 나라 짓기 · takeover 사들이기 · home 원하는 곳 짓기 · airport 환승 · debt 돈 마련하기
+ * roll 굴리기 · buy 빈 나라 사기 · build 내 나라 짓기 · takeover 사들이기 · home 원하는 곳 짓기 · airport 환승 · bank 적금 들기 · debt 돈 마련하기
  */
-export type LandPhase = "roll" | "buy" | "build" | "takeover" | "home" | "airport" | "debt";
+export type LandPhase = "roll" | "buy" | "build" | "takeover" | "home" | "airport" | "bank" | "debt";
 export type LandMove = { id: number; userId: number; path: number[] };
 export type LandRoll = { id: number; userId: number; dice: number[] };
 export type LandDebt = { amount: number; to: number[]; reason: string };
 
 export type LandPlayerView = {
   userId: number; name: string; piece: number; cash: number; worth: number; pos: number;
-  oneDie: boolean; coupon: boolean; out: "bankrupt" | "left" | null;
+  oneDie: boolean; coupon: boolean; saving: boolean; out: "bankrupt" | "left" | null;
 };
 export type LandView = {
   gameKey: string;

@@ -2,16 +2,17 @@
 
 // =============================================================
 // 보드게임 · 지구 한 바퀴 판 화면 (BoardgameGame.tsx 안에서 쓴다) — 규칙 · 가격은 lib/landShared.ts, 그림은 landArt.tsx
-// - 28칸이 판 둘레를 돌고, 가운데에서 주사위 · 고르기 · 엽서 · 결과가 나온다. PC는 가로(10×6), 폰은 세로(6×10)
+// - 입체 판은 LandMap.tsx. 그 가운데에서 주사위 · 고르기 · 엽서 · 결과가 나온다. PC는 판 네 귀퉁이 빈 곳에 여행자 정보를 둔다
 // - 서버는 결과를 한꺼번에 보내므로, 주사위 → 한 칸씩 이동 → 엽서 순서로 보여 준 다음에 돈 · 땅을 새 상태로 바꾼다 (usePlayback)
 // - 칸을 누르면 그 나라의 가격표가 가운데에 나온다
 // =============================================================
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import styles from "./LandBoard.module.css";
-import { Building, Die, Globe, PIECE_COLORS, Piece, SpecialIcon } from "./landArt";
+import { Building, DieFace, PIECE_COLORS, Piece, SpecialIcon } from "./landArt";
+import LandMap, { TALL, WIDE } from "./LandMap";
 import {
-  AIRPORT_FEE, AIRPORT_MAX_STEPS, CARD_MS, CELL_COUNT, CONTINENTS, CUSTOMS_RATE, DICE_MS, LAND_CELLS, LAND_DEBT_MS, LAND_PICK_MS, LAND_ROLL_MS, LAND_ROUNDS,
+  AIRPORT_FEE, AIRPORT_MAX_STEPS, CARD_MS, CELL_COUNT, CONTINENTS, CUSTOMS_RATE, DEPOSIT, DEPOSIT_BACK, DICE_MS, LAND_CELLS, LAND_DEBT_MS, LAND_PICK_MS, LAND_ROLL_MS, LAND_ROUNDS,
   LEVELS, POSTCARDS, SALARY, SELL_RATE, START_CASH, TAKEOVER_RATE,
   baseTollOf, canBuildAt, cellsOf, continentBonus, costOf, countryAt, eul, sellPriceOf, stepMs, takeoverPriceOf, tollOf,
   type LandView, type SpecialKind,
@@ -19,26 +20,37 @@ import {
 
 type Act = (body: Record<string, unknown>) => Promise<boolean>;
 
-// ------------------------------------------------------------ 칸 위치
+/** 폰 · 좁은 창에서는 세로 판을 쓴다 */
+function useTall() {
+  const [tall, setTall] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1000px)").matches);
+  useEffect(() => {
+    const q = window.matchMedia("(max-width: 1000px)");
+    const on = () => setTall(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  return tall;
+}
 
-/** 둘레를 시계 방향으로 돈 좌표. home 은 우리 집이 놓일 자리 */
-const ring = (cols: number, rows: number, home: number) => {
-  const at: [number, number][] = [];
-  for (let c = 0; c < cols; c++) at.push([c, 0]);
-  for (let r = 1; r < rows; r++) at.push([cols - 1, r]);
-  for (let c = cols - 2; c >= 0; c--) at.push([c, rows - 1]);
-  for (let r = rows - 2; r >= 1; r--) at.push([0, r]);
-  return LAND_CELLS.map((_, i) => at[(i + home) % at.length]);
-};
-const WIDE = ring(10, 6, 18);
-const TALL = ring(6, 10, 16);
-const place = (cell: number) => ({ "--c": WIDE[cell][0], "--r": WIDE[cell][1], "--tc": TALL[cell][0], "--tr": TALL[cell][1] }) as CSSProperties;
+/** 나온 눈이 정면에 오도록 돌리는 각도 */
+const FACE: Record<number, [number, number]> = { 1: [0, 0], 2: [90, 0], 3: [0, -90], 4: [0, 90], 5: [-90, 0], 6: [0, 180] };
+function Cube({ n, rolling, index }: { n: number; rolling: boolean; index: number }) {
+  return (
+    <span className={`${styles.dieBox} ${rolling ? styles.thrown : ""}`} style={{ "--i": index } as CSSProperties} role="img" aria-label={`주사위 ${n}`}>
+      <span className={styles.cube} style={{ "--rx": `${FACE[n][0]}deg`, "--ry": `${FACE[n][1]}deg` } as CSSProperties}>
+        {[1, 2, 3, 4, 5, 6].map(f => <i key={f} data-f={f}><DieFace n={f} /></i>)}
+      </span>
+    </span>
+  );
+}
 
 const SPECIAL_INFO: Record<SpecialKind, string> = {
   home: `지나거나 도착하면 용돈 ${SALARY}만을 받아요. 딱 도착하면 내 나라 한 곳에 건물을 지을 수 있어요.`,
   postcard: "엽서 한 장을 뽑아요. 좋은 소식일 수도, 나쁜 소식일 수도 있어요.",
   airport: `${AIRPORT_FEE}만을 내면 1~${AIRPORT_MAX_STEPS}칸 앞 중에서 원하는 칸으로 갈 수 있어요.`,
   storm: "다음에는 주사위를 1개만 굴릴 수 있어요.",
+  bank: `${DEPOSIT}만을 맡기면 다음에 우리 집을 지날 때 ${DEPOSIT_BACK}만으로 돌려받아요. 한 번에 하나만 들 수 있어요.`,
   customs: `가지고 있는 현금의 ${CUSTOMS_RATE * 100}%를 내요.`,
 };
 
@@ -135,10 +147,10 @@ export function LandRules({ className }: { className?: string }) {
     <ol className={className}>
       <li><b>목표</b>: {START_CASH}만을 들고 세계를 돌며 나라를 사요. {LAND_ROUNDS}라운드가 끝났을 때 <b>재산(현금 + 투자한 돈)</b>이 가장 많거나, 모두 파산하고 혼자 남으면 이겨요.</li>
       <li><b>주사위</b>: 1개만 굴릴지 2개 굴릴지 내가 골라요. 2개가 같은 눈이면 한 번 더 굴려요 (한 차례에 한 번).</li>
-      <li><b>나라</b>: 빈 나라는 살 수 있고, 내 나라에 다시 오면 {LEVELS.slice(1).join(" → ")} 순서로 한 단계씩 지어요. 남의 나라에 가면 통행료를 내요.</li>
+      <li><b>나라</b>: 빈 나라는 살 수 있고, 산 자리에서 바로 카페까지 지을 수 있어요. 내 나라에 다시 오면 {LEVELS.slice(1).join(" → ")} 순서로 한 단계씩 지어요. 남의 나라에 가면 통행료를 내요.</li>
       <li><b>사들이기</b>: 통행료를 낸 다음, 주인이 투자한 돈의 {TAKEOVER_RATE}배를 주고 그 나라를 가져올 수 있어요. 전망탑이 있는 나라는 안 돼요.</li>
-      <li><b>대륙</b>: 한 대륙 4개국 중 3곳을 가지면 통행료 1.5배, 4곳을 모두 가지면 2배예요.</li>
-      <li><b>특별한 칸</b>: 우리 집(용돈 {SALARY}만) · 환승 공항({AIRPORT_FEE}만 내고 1~{AIRPORT_MAX_STEPS}칸 골라 가기) · 엽서 · 태풍(다음엔 주사위 1개) · 세관(현금의 {CUSTOMS_RATE * 100}%)</li>
+      <li><b>대륙</b>: 한 대륙 5개국 중 3곳을 가지면 통행료 1.5배, 5곳을 모두 가지면 2배예요.</li>
+      <li><b>특별한 칸</b>: 우리 집(용돈 {SALARY}만) · 환승 공항({AIRPORT_FEE}만 내고 1~{AIRPORT_MAX_STEPS}칸 골라 가기) · 엽서 · 태풍(다음엔 주사위 1개) · 여행 적금({DEPOSIT}만 맡기면 우리 집에서 {DEPOSIT_BACK}만) · 세관(현금의 {CUSTOMS_RATE * 100}%)</li>
       <li><b>돈이 모자라면</b>: 투자한 돈의 {SELL_RATE * 100}%를 받고 나라를 팔아 갚아요. 다 팔아도 모자라면 파산이에요.</li>
       <li><b>시간</b>: 굴리기 {LAND_ROLL_MS / 1000}초 · 고르기 {LAND_PICK_MS / 1000}초 · 돈 마련하기 {LAND_DEBT_MS / 1000}초. 넘기면 주사위는 대신 굴리고, 사기와 짓기는 안 한 것으로 해요.</li>
     </ol>
@@ -188,6 +200,7 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
   const [picked, setPicked] = useState<number | null>(null);
   const [look, setLook] = useState<number | null>(null);
   const [rules, setRules] = useState(false);
+  const tall = useTall();
   const [busy, setBusy] = useState(false);
 
   const nameOf = (id: number | null) => v.players.find(p => p.userId === id)?.name ?? "나간 사람";
@@ -220,9 +233,9 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
   const who = turn ? `${turn.name} 님` : "";
   const here = turn ? LAND_CELLS[turn.pos].name : "";
   const status = v.over ? "여행 끝!"
-    : playing ? `${nameOf(view.roll?.userId ?? view.turnUserId)} 님 이동 중`
-      : myTurn ? { roll: "내 차례! 주사위를 굴려요", buy: `${eul(here)} 살까요?`, build: `${here}에 건물을 지을까요?`, takeover: `${eul(here)} 사들일까요?`, home: "우리 집 도착! 어디에 지을까요?", airport: "어디로 환승할까요?", debt: "나라를 팔아 돈을 마련해요" }[v.phase]
-        : { roll: `${who} 차례`, buy: `${who}이 ${eul(here)} 살지 고민 중`, build: `${who}이 건물을 지을지 고민 중`, takeover: `${who}이 ${eul(here)} 사들일지 고민 중`, home: `${who}이 지을 곳을 고르는 중`, airport: `${who}이 환승할 곳을 고르는 중`, debt: `${who}이 돈을 마련하는 중` }[v.phase];
+    : playing ? `${nameOf(view.roll?.userId ?? view.turnUserId)} 님 ${dice.rolling ? "주사위 굴리는 중" : "이동 중"}`
+      : myTurn ? { roll: "내 차례! 주사위를 굴려요", buy: `${eul(here)} 살까요?`, build: `${here}에 건물을 지을까요?`, takeover: `${eul(here)} 사들일까요?`, home: "우리 집 도착! 어디에 지을까요?", airport: "어디로 환승할까요?", bank: "여행 적금을 들까요?", debt: "나라를 팔아 돈을 마련해요" }[v.phase]
+        : { roll: `${who} 차례`, buy: `${who}이 ${eul(here)} 살지 고민 중`, build: `${who}이 건물을 지을지 고민 중`, takeover: `${who}이 ${eul(here)} 사들일지 고민 중`, home: `${who}이 지을 곳을 고르는 중`, airport: `${who}이 환승할 곳을 고르는 중`, bank: `${who}이 적금을 들지 고민 중`, debt: `${who}이 돈을 마련하는 중` }[v.phase];
 
   const yesNo = (yes: string, no: string, detail: React.ReactNode) => (
     <>
@@ -253,6 +266,7 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
         return l && yesNo(`${LEVELS[l.level + 1]} 짓기 −${costOf(cell, l.level + 1)}만`, "안 짓기", (
           <p className={styles.change}><Building level={l.level + 1} className={styles.bigBuilding} /><span>통행료 {baseTollOf(cell, l.level)}만 <b>→ {baseTollOf(cell, l.level + 1)}만</b></span></p>
         ));
+      case "bank": return yesNo(`적금 들기 −${DEPOSIT}만`, "안 들기", <p className={styles.hint}>다음에 우리 집을 지날 때 <b>{DEPOSIT_BACK}만</b>으로 돌려받아요.</p>);
       case "takeover":
         return l && yesNo(`사들이기 −${takeoverPriceOf(cell, l.level)}만`, "안 하기", <PriceTable cell={cell} view={v} />);
       case "home": case "airport": {
@@ -299,6 +313,7 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
 
   const rank = [...v.players].sort((a, b) => Number(!!a.out) - Number(!!b.out) || b.worth - a.worth);
   const pct = turnMs > 0 ? Math.max(0, Math.min(1, turnLeft / turnMs)) : 0;
+  const bigPanel = myTurn && (v.phase === "buy" || v.phase === "takeover" || v.phase === "debt"); // 가격표 · 목록이 길어서 엽서 · 주사위는 접는다
   const showLook = look !== null && !(myTurn && (v.phase === "buy" || v.phase === "takeover"));
 
   return (
@@ -310,58 +325,19 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
             <div className={styles.seatText}>
               <b>{p.name}{p.userId === myId ? " (나)" : ""}</b>
               {p.out ? <small>{p.out === "bankrupt" ? "파산" : "나감"}</small> : <small>재산 {p.worth}만<span className={styles.count}> · {cellsOf(v.lands, p.userId).length}개국</span></small>}
-              {(p.oneDie || p.coupon) && !p.out && <small className={styles.tags}>{p.oneDie && <i>주사위 1개</i>}{p.coupon && <i>통행료 반값</i>}</small>}
+              {(p.oneDie || p.coupon || p.saving) && !p.out && <small className={styles.tags}>{p.oneDie && <i>주사위 1개</i>}{p.coupon && <i>통행료 반값</i>}{p.saving && <i>적금</i>}</small>}
             </div>
             {!p.out && <span className={styles.cash}>{p.cash}<small>만</small><CashDelta cash={p.cash} /></span>}
           </div>
         ))}
       </div>
 
-      <div className={styles.frame}>
-        <div className={styles.board}>
-          {LAND_CELLS.map((x, i) => {
-            const land = v.lands[i];
-            const can = options.includes(i);
-            const owner = land ? v.players.find(p => p.userId === land.owner) : null;
-            return (
-              <button key={i} type="button" onClick={() => clickCell(i)}
-                className={`${styles.cell} ${x.kind !== "country" ? `${styles.special} ${styles[x.kind]}` : ""} ${can ? styles.can : ""} ${picked === i ? styles.picked : ""} ${options.length && !can ? styles.off : ""} ${look === i ? styles.look : ""}`}
-                style={{ ...place(i), ...(x.kind === "country" ? { "--cont": CONTINENTS[x.continent].color } : {}), ...(land ? { "--own": colorOf(land.owner) } : {}) } as CSSProperties}
-                aria-label={x.kind === "country" ? `${x.name}, ${land ? `${owner?.name} 소유 ${LEVELS[land.level]}, 통행료 ${tollOf(v.lands, i)}만` : `빈 나라, ${x.price}만`}` : x.name}>
-                {x.kind === "country" ? (
-                  <>
-                    <span className={styles.pic}><Flag code={x.flag} />{land && land.level > 0 && <Building level={land.level} className={styles.building} />}</span>
-                    <span className={styles.name}>{x.name}</span>
-                    {land && owner
-                      ? <span className={styles.owned}><Piece index={owner.piece} />{tollOf(v.lands, i)}만</span>
-                      : <span className={styles.price}>{x.price}만</span>}
-                  </>
-                ) : (
-                  <><SpecialIcon kind={x.kind} className={styles.specialIcon} /><span className={styles.name}>{x.name}</span></>
-                )}
-              </button>
-            );
-          })}
-
-          {/* 말 */}
-          <div className={styles.pawns} aria-hidden>
-            {v.players.filter(p => !p.out).map(p => {
-              const same = v.players.filter(q => !q.out && pos[q.userId] === pos[p.userId]);
-              const k = same.findIndex(q => q.userId === p.userId) - (same.length - 1) / 2;
-              return (
-                <span key={p.userId} className={`${styles.pawn} ${p.userId === (playing ? view.roll?.userId : v.turnUserId) ? styles.pawnTurn : ""}`} style={{ ...place(pos[p.userId] ?? 0), "--k": k } as CSSProperties}>
-                  <Piece index={p.piece} />
-                </span>
-              );
-            })}
-          </div>
-
-          <div className={styles.center}>
-            <Globe className={styles.globe} />
-            <div className={styles.head}>
-              <span className={styles.round}>{v.round}<small> / {LAND_ROUNDS} 라운드</small></span>
-              <button type="button" className={styles.rulesBtn} aria-expanded={rules} onClick={() => setRules(!rules)}>{rules ? "닫기" : "규칙"}</button>
-            </div>
+      <div className={styles.table}>
+        <LandMap layout={tall ? TALL : WIDE} view={v} pos={pos} options={options} picked={picked} look={look}
+          moverId={playing ? view.roll?.userId ?? null : v.turnUserId} moving={playing && !dice.rolling} onCell={clickCell} />
+        <span className={styles.round}>{v.round}<small> / {LAND_ROUNDS} 라운드</small></span>
+        <button type="button" className={styles.rulesBtn} aria-expanded={rules} onClick={() => setRules(!rules)}>{rules ? "규칙 닫기" : "규칙"}</button>
+        <div className={styles.center}>
             {rules ? <LandRules className={styles.rules} /> : (
               <div className={styles.stage}>
                 <b className={`${styles.status} ${myTurn ? styles.statusMe : ""}`} aria-live="polite">{status}</b>
@@ -379,15 +355,15 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
                   </ol>
                 ) : showLook ? (
                   <><PriceTable cell={look!} view={v} />{!myTurn && <button type="button" className={styles.ghost} onClick={() => setLook(null)}>닫기</button>}</>
-                ) : card ? (
+                ) : card && !bigPanel ? (
                   <div className={styles.card} key={card.id}>
                     <i aria-hidden />
                     <b>{POSTCARDS[card.index].title}</b>
                     <p>{POSTCARDS[card.index].text}</p>
                   </div>
-                ) : dice.values.length > 0 && !(myTurn && (v.phase === "buy" || v.phase === "takeover" || v.phase === "debt")) ? (
-                  <div className={`${styles.dice} ${dice.rolling ? styles.rolling : ""}`}>
-                    {dice.values.map((n, i) => <Die key={i} n={n} />)}
+                ) : dice.values.length > 0 && !bigPanel ? (
+                  <div className={styles.dice}>
+                    {dice.values.map((n, i) => <Cube key={i} n={n} index={i} rolling={dice.rolling} />)}
                   </div>
                 ) : null}
                 {actions()}
@@ -396,7 +372,6 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
                 {on && me?.out === "bankrupt" && <p className={styles.hint}>파산했어요. 끝까지 구경할 수 있어요.</p>}
               </div>
             )}
-          </div>
         </div>
       </div>
     </div>
