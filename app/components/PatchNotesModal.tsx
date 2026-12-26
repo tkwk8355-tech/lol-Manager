@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import styles from "./PatchNotesModal.module.css";
 
-export const PATCH_DATE = "2026-12-25";
+export const PATCH_DATE = "2026-12-26";
 /** 같은 날 내용을 고쳐서 '다시 보지 않기' 한 사람에게도 다시 보여야 할 때 숫자를 올린다 */
 const PATCH_REV = 2;
 
@@ -19,6 +19,7 @@ type Note = { icon: string; title: string; lines: string[] };
 
 // 항목마다 설명은 한 줄로 짧게 쓴다
 const TODAY_NOTES: Note[] = [
+  { icon: "🌏", title: "보드게임 지구 한 바퀴 추가", lines: ["주사위로 세계를 돌며 나라를 사고 건물을 올려 통행료를 받는 2~4명 게임이에요."] },
   { icon: "🏮", title: "보드게임 도둑 잡기 추가", lines: ["사라진 비법 소스를 누가 · 무엇으로 · 어디에 숨겼는지 밝히는 2~5명 추리 게임이에요."] },
   { icon: "💌", title: "방꾸미기 좋아요 · 방명록", lines: ["놀러 간 방에 좋아요를 누르고 방명록에 한마디를 남길 수 있어요."] },
   { icon: "🎰", title: "신규 가구 뽑기 가구 추가", lines: ["포차 · 노래방 · 공주 시리즈와 철창 · 하울 양탄자 · 혼술상까지 31종이 새로 나와요."] },

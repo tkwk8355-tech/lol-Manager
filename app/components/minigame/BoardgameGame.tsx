@@ -4,7 +4,7 @@
 // 미니게임: 보드게임 (온라인 · 폰 가능)
 // - 방 목록 → 방 만들기(어떤 보드게임을 할지 고르기) → 방장 말고 모두 '준비 완료' → 방장이 시작
 // - 지금 고를 수 있는 보드게임: 스플렌더 (2~4명, SplendorBoard.tsx) · 정글 포커 (3~6명, JungleBoard.tsx)
-//   · 도둑 잡기 (2~5명, MysteryBoard.tsx) — 새로고침해도 나가지지 않고 15초 안에 돌아오면 이어진다
+//   · 도둑 잡기 (2~5명, MysteryBoard.tsx) · 지구 한 바퀴 (2~4명, LandBoard.tsx) — 뒤의 둘은 새로고침해도 나가지지 않고 15초 안에 돌아오면 이어진다
 // - 0.6초마다 서버에 살아 있다고 알리고 방 상태를 받아온다. 채팅은 언제나 쓸 수 있다.
 // =============================================================
 
@@ -14,6 +14,7 @@ import styles from "./BoardgameGame.module.css";
 import SplendorBoard from "./SplendorBoard";
 import JungleBoard from "./JungleBoard";
 import MysteryBoard, { MysteryRules } from "./MysteryBoard";
+import LandBoard, { LandRules } from "./LandBoard";
 import {
   BOARD_GAMES, CHAT_MAX_LEN, TURN_MS, boardGameInfo, youtubeUrl,
   type BoardGameId, type BoardgameRoomSummary, type BoardgameRoomView, type BoardgameStatus,
@@ -21,11 +22,12 @@ import {
 import { MAX_RESERVED, MAX_TOKENS, TAKE_TWO_MIN, WIN_POINTS } from "@/lib/splendorShared";
 import { JUNGLE_COPIES, JUNGLE_GIVE_MS, JUNGLE_LOSE_COUNT, JUNGLE_MONSTERS, JUNGLE_RESPOND_MS } from "@/lib/jungleShared";
 import { MYSTERY_TURN_MS } from "@/lib/mysteryShared";
+import { LAND_ROLL_MS } from "@/lib/landShared";
 
 const API = "/api/minigame/boardgame";
 const SYNC_MS = 600;
 const LIST_MS = 2_000;
-/** 도둑 잡기: 게임 중 새로고침했을 때 돌아올 방 번호 (이 탭에서만) */
+/** 도둑 잡기 · 지구 한 바퀴: 게임 중 새로고침했을 때 돌아올 방 번호 (이 탭에서만) */
 const RESUME_KEY = "boardgame-resume-room";
 const setResume = (roomId: number | null) => {
   try { if (roomId === null) sessionStorage.removeItem(RESUME_KEY); else sessionStorage.setItem(RESUME_KEY, String(roomId)); } catch { /* 무시 */ }
@@ -163,6 +165,10 @@ function RoomList({ notice, onEnter }: { notice: string; onEnter: (id: number) =
         <h4>🏮 도둑 잡기 규칙</h4>
         <MysteryRules />
       </div>
+      <div className={`ui-card ${styles.rules}`}>
+        <h4>🌏 지구 한 바퀴 규칙</h4>
+        <LandRules />
+      </div>
       <p className={styles.dim}>클랜 포인트와는 상관없어요. 게임 중에 들어오면 구경하다가 다음 판부터 참여해요.</p>
     </div>
   );
@@ -209,8 +215,8 @@ function BoardgameRoom({ roomId, onExit }: { roomId: number; onExit: (message?: 
     return () => { running = false; clearInterval(t); clearInterval(tick); };
   }, [roomId, apply, onExit]);
 
-  // 도둑 잡기는 게임 중에 새로고침해도 이어서 할 수 있게 나가기를 보내지 않는다 (안 돌아오면 서버가 15초 뒤 내보낸다)
-  const keepSeat = view?.game === "mystery" && view.status === "playing";
+  // 도둑 잡기 · 지구 한 바퀴는 게임 중에 새로고침해도 이어서 할 수 있게 나가기를 보내지 않는다 (안 돌아오면 서버가 15초 뒤 내보낸다)
+  const keepSeat = (view?.game === "mystery" || view?.game === "land") && view.status === "playing";
   useEffect(() => { if (view) setResume(keepSeat ? roomId : null); }, [view, keepSeat, roomId]);
 
   useEffect(() => {
@@ -243,7 +249,7 @@ function BoardgameRoom({ roomId, onExit }: { roomId: number; onExit: (message?: 
   };
   const leave = async () => {
     if (view?.status === "playing" && view.members.find(m => m.userId === myId)?.playing
-      && !window.confirm(view.game === "mystery" ? "게임 중에 나가면 내 카드가 모두에게 공개되고 이번 판에는 다시 참여할 수 없어요. 나갈까요?" : view.game === "jungle" ? "게임 중에 나가면 내 손패는 버려지고 다시 들어올 수 없어요. 나갈까요?" : "게임 중에 나가면 내 토큰은 은행으로 돌아가고 다시 들어올 수 없어요. 나갈까요?")) return;
+      && !window.confirm(view.game === "land" ? "게임 중에 나가면 내 나라가 모두 빈 땅이 되고 이번 판에는 다시 참여할 수 없어요. 나갈까요?" : view.game === "mystery" ? "게임 중에 나가면 내 카드가 모두에게 공개되고 이번 판에는 다시 참여할 수 없어요. 나갈까요?" : view.game === "jungle" ? "게임 중에 나가면 내 손패는 버려지고 다시 들어올 수 없어요. 나갈까요?" : "게임 중에 나가면 내 토큰은 은행으로 돌아가고 다시 들어올 수 없어요. 나갈까요?")) return;
     await post({ action: "leave", roomId }).catch(() => {});
     onExit();
   };
@@ -306,6 +312,12 @@ function BoardgameRoom({ roomId, onExit }: { roomId: number; onExit: (message?: 
         <MysteryBoard
           view={view.mystery} myId={myId}
           live={view.status === "playing"} turnLeft={turnLeft} turnMs={view.turnMs || MYSTERY_TURN_MS} act={act}
+        />
+      )}
+      {view.land && view.status !== "lobby" && (
+        <LandBoard
+          view={view.land} myId={myId}
+          live={view.status === "playing"} turnLeft={turnLeft} turnMs={view.turnMs || LAND_ROLL_MS} act={act}
         />
       )}
       {view.status === "done" && view.endReason === "tooFew" && <div className={styles.error}>사람이 너무 적어져서 게임이 끝났어요.</div>}

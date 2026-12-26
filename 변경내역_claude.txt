@@ -2671,3 +2671,29 @@ feat(boardgame): 야시장 추리 게임 '도둑 잡기' 추가 (2~5명)
 
 [참고]
 - DB 변경 없음. 방은 다른 보드게임처럼 서버 메모리에만 있어서 서버를 재시작하면 사라짐
+
+--------------------------------------------------
+[112] 보드게임 지구 한 바퀴 추가  (2026-12-26)
+--------------------------------------------------
+[커밋 메시지]
+feat(boardgame): 나라를 사고 통행료를 받는 '지구 한 바퀴' 추가 (2~4명)
+
+- 28칸(나라 20곳 · 5개 대륙)을 돌며 나라를 사고 카페 → 리조트 → 전망탑을 짓는다. 나라 이름과 국기를 쓴다
+- 주사위를 1개 · 2개 중 골라 굴리고, 같은 눈이면 한 번 더 (한 차례에 한 번)
+- 통행료를 낸 뒤 투자한 돈의 2배로 사들이기, 한 대륙 3곳이면 통행료 1.5배 · 4곳이면 2배
+- 특별한 칸: 우리 집(용돈) · 환승 공항(1~6칸 골라 가기) · 엽서 14종 · 태풍 · 세관
+- 돈이 모자라면 나라를 팔아 갚고, 다 팔아도 모자라면 파산. 20라운드 뒤 재산이 가장 많거나 혼자 남으면 승리
+- 굴리기 40초 · 고르기 30초 · 돈 마련하기 60초, 넘기면 자동 진행. 새로고침해도 15초 안이면 이어서 진행
+- 판 · 가격 · 엽서 문구 · 말 · 건물 그림은 새로 만들었고, 포인트 보상 없음
+- 패치 노트(2026-12-26)에 추가
+
+[변경 파일]
+- lib/landShared.ts(새 파일), lib/landEngine.ts(새 파일), public/boardgame/flags/(새 폴더, 국기 20개)
+- app/components/minigame/LandBoard.tsx(새 파일), LandBoard.module.css(새 파일), landArt.tsx(새 파일)
+- lib/boardgameShared.ts, lib/boardgameGame.ts, app/api/minigame/boardgame/route.ts
+- app/components/minigame/BoardgameGame.tsx, app/content/ContentHub.tsx, app/components/PatchNotesModal.tsx
+- 프로젝트_정리_AI용.txt
+
+[참고]
+- DB 변경 없음. 국기 그림은 flag-icons (MIT, public/boardgame/flags/LICENSE.txt)
+- 가격 · 통행료 · 라운드 수는 lib/landShared.ts 위쪽 숫자만 바꾸면 된다

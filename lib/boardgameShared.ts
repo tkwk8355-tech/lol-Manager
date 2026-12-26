@@ -1,6 +1,6 @@
 // =============================================================
 // 보드게임 방: 서버 · 화면이 함께 쓰는 게임 목록 · 타입 (lib/boardgameGame.ts 참고)
-// - 방을 만들 때 어떤 보드게임을 할지 고른다. 스플렌더 · 정글 포커 · 도둑 잡기.
+// - 방을 만들 때 어떤 보드게임을 할지 고른다. 스플렌더 · 정글 포커 · 도둑 잡기 · 지구 한 바퀴.
 // - 새 보드게임을 넣으려면: BOARD_GAMES 에 한 줄 + lib/<게임>Engine.ts + 화면 컴포넌트,
 //   그리고 boardgameGame.ts / BoardgameGame.tsx 의 game 분기에 연결한다.
 // =============================================================
@@ -11,8 +11,10 @@ import type { JungleView } from "./jungleShared";
 import { JUNGLE_ENABLED, JUNGLE_MAX_PLAYERS, JUNGLE_MIN_PLAYERS } from "./jungleShared";
 import type { MysteryView } from "./mysteryShared";
 import { MYSTERY_MAX_PLAYERS, MYSTERY_MIN_PLAYERS } from "./mysteryShared";
+import type { LandView } from "./landShared";
+import { LAND_MAX_PLAYERS, LAND_MIN_PLAYERS } from "./landShared";
 
-export type BoardGameId = "splendor" | "jungle" | "mystery";
+export type BoardGameId = "splendor" | "jungle" | "mystery" | "land";
 
 export type BoardGameInfo = {
   id: BoardGameId;
@@ -44,6 +46,11 @@ export const BOARD_GAMES: BoardGameInfo[] = [
     id: "mystery", title: "도둑 잡기", icon: "🏮",
     desc: "야시장에서 사라진 비법 소스! 누가 · 무엇으로 · 어디에 숨겼는지 먼저 밝히면 승리",
     min: MYSTERY_MIN_PLAYERS, max: MYSTERY_MAX_PLAYERS, minutes: "20~40분", art: ["🏮", "🔍", "🤫"],
+  },
+  {
+    id: "land", title: "지구 한 바퀴", icon: "🌏",
+    desc: "주사위를 굴려 세계를 돌며 나라를 사고 건물을 올려요 · 통행료를 받아 가장 큰 부자가 되면 승리",
+    min: LAND_MIN_PLAYERS, max: LAND_MAX_PLAYERS, minutes: "15~30분", art: ["🎲", "🌏", "🗼"],
   },
 ];
 
@@ -88,6 +95,7 @@ export type BoardgameRoomView = {
   splendor: SplendorView | null;
   jungle: JungleView | null;
   mystery: MysteryView | null;
+  land: LandView | null;
   chat: BoardgameChat[];
   serverNow: number;
 };

@@ -130,7 +130,7 @@ const GAMES: Game[] = [
   },
   {
     href: "/content/boardgame", group: "together", title: "보드게임", icon: "boardgame", color: "#e5b22b",
-    desc: "방 만들 때 게임 고르기 · 스플렌더 (보석 모아 15점 먼저!) · 정글 포커 (몬스터 카드 블러핑) · 도둑 잡기 (야시장 추리)", tags: ["2~6명", "스플렌더", "정글 포커", "도둑 잡기", "폰 가능"],
+    desc: "방 만들 때 게임 고르기 · 스플렌더 (보석 모아 15점 먼저!) · 정글 포커 (몬스터 카드 블러핑) · 도둑 잡기 (야시장 추리) · 지구 한 바퀴 (나라 사기)", tags: ["2~6명", "스플렌더", "정글 포커", "도둑 잡기", "지구 한 바퀴", "폰 가능"],
   },
   {
     href: "/content/room", group: "decorate", title: "방꾸미기", icon: "sofa", color: "#ff8fc0", visit: true,

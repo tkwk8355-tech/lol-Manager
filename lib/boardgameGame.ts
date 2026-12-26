@@ -1,11 +1,12 @@
 // =============================================================
 // 미니게임: 보드게임 방 (서버 메모리 상태) — 끝말잇기 · 라이어 게임과 같은 구조
-// - 방을 만들 때 어떤 보드게임을 할지 고른다 (스플렌더 · 정글 포커 · 도둑 잡기). 방/게임 상태는 서버 메모리에 둔다.
+// - 방을 만들 때 어떤 보드게임을 할지 고른다 (스플렌더 · 정글 포커 · 도둑 잡기 · 지구 한 바퀴). 방/게임 상태는 서버 메모리에 둔다.
 // - 요청이 들어올 때마다 advance()로 시간 초과 · 나간 사람을 따라잡는다.
 // - 방장을 뺀 모두가 '준비 완료'를 눌러야 방장이 시작할 수 있다. 게임이 끝나면 다음 판도 다시 준비한다.
 // - 스플렌더: 한 차례 90초. 넘기면 자동으로 차례를 넘긴다(토큰 돌려주기 중이면 자동으로 돌려준다).
 // - 정글 포커: 건네기 60초 · 답하기 45초. 넘기면 아무 카드나 사실대로 건네거나 아무거나 맞힌다 (lib/jungleEngine.ts).
 // - 도둑 잡기: 한 차례 90초 · 반박 카드 고르기 30초(그동안 차례 시간은 멈춘다). 넘기면 차례를 넘기거나 아무 카드나 보여 준다 (lib/mysteryEngine.ts).
+// - 지구 한 바퀴: 굴리기 40초 · 고르기 30초 · 돈 마련하기 60초. 넘기면 대신 굴리거나 안 한 것으로 한다 (lib/landEngine.ts).
 // - 클랜 포인트와는 상관없다.
 // =============================================================
 
@@ -22,6 +23,8 @@ import * as Jungle from "./jungleEngine";
 import { JUNGLE_GIVE_MS, JUNGLE_LOSE_COUNT, JUNGLE_RESPOND_MS } from "./jungleShared";
 import * as Mystery from "./mysteryEngine";
 import { MYSTERY_AFTER_MS, MYSTERY_SHOW_MS, MYSTERY_TURN_MS, cardName } from "./mysteryShared";
+import * as Land from "./landEngine";
+import { LAND_ROUNDS, START_CASH, worthOf } from "./landShared";
 
 export * from "./boardgameShared";
 
@@ -43,6 +46,7 @@ type Room = {
   splendor: SplendorState | null;
   jungle: Jungle.JungleState | null;
   mystery: Mystery.MysteryState | null;
+  land: Land.LandState | null;
   mysteryTurn: number; // 도둑 잡기: 마지막으로 시간을 잰 차례
   mysteryLeft: number; // 도둑 잡기: 반박이 시작될 때 남아 있던 차례 시간
   turnEndsAt: number;
@@ -82,6 +86,12 @@ const endMatch = (room: Room, reason: BoardgameEndReason) => {
     say(room, `정답: ${cardName(person)} · ${cardName(tool)} · ${cardName(place)}`);
     return;
   }
+  const l = room.game === "land" ? room.land : null;
+  if (l) {
+    const top = l.winners.map(id => nick(room, id)).join(", ");
+    say(room, l.endBy === "last" ? `🏆 마지막까지 남은 ${top} 님 승리!` : `🏆 ${LAND_ROUNDS}라운드 끝! ${top} 님 승리! (재산 ${worthOf(l.lands, l.winners[0], l.players[l.winners[0]].cash)}만)`);
+    return;
+  }
   const j = room.game === "jungle" ? room.jungle : null;
   if (j && j.loser !== null) {
     const winners = j.order.filter(id => id !== j.loser && !j.players[id].gone);
@@ -98,6 +108,7 @@ const endMatch = (room: Room, reason: BoardgameEndReason) => {
 const afterMove = (room: Room, actorId: number, result: MoveResult | null, now: number) => {
   if (room.game === "jungle") { afterJungle(room, actorId, result, now); return; }
   if (room.game === "mystery") { afterMystery(room, actorId, result, now); return; }
+  if (room.game === "land") { afterLand(room, actorId, result, now); return; }
   const s = room.splendor;
   if (!s) return;
   if (result) {
@@ -160,6 +171,21 @@ const afterMystery = (room: Room, actorId: number, result: MoveResult | null, no
   }
 };
 
+/** 지구 한 바퀴: 할 일이 바뀔 때마다 제한 시간을 다시 재고, 말이 움직이는 시간은 더해 준다 */
+const afterLand = (room: Room, actorId: number, result: MoveResult | null, now: number) => {
+  const l = room.land;
+  if (!l) return;
+  if (result) {
+    say(room, result.text, "move", { userId: actorId, nickname: nick(room, actorId) });
+    for (const n of result.notes) say(room, n);
+  }
+  if (l.over) { endMatch(room, "finished"); return; }
+  if (l.turnCount === room.seenTurn) return;
+  room.seenTurn = l.turnCount;
+  room.turnMs = Land.phaseMs(l);
+  room.turnEndsAt = now + room.turnMs + l.animMs;
+};
+
 const removeMember = (room: Room, userId: number, now: number) => {
   const m = room.members.get(userId);
   if (!m) return;
@@ -173,6 +199,10 @@ const removeMember = (room: Room, userId: number, now: number) => {
     for (const n of notes) say(room, n);
     if (tooFew) endMatch(room, "tooFew");
     else afterMystery(room, userId, null, now);
+  } else if (room.status === "playing" && room.game === "land" && room.land?.players[userId] && !room.land.players[userId].out) {
+    say(room, `${m.nickname} 님이 게임 중에 나갔어요. (가졌던 나라는 다시 빈 땅이 돼요)`);
+    Land.removePlayer(room.land, userId);
+    afterLand(room, userId, null, now);
   } else if (room.status === "playing" && room.game === "jungle" && j && room.players.includes(userId)) {
     say(room, `${m.nickname} 님이 게임 중에 나갔어요. (손패는 버려요)`);
     const tooFew = Jungle.removePlayer(j, userId);
@@ -204,6 +234,14 @@ const advance = (room: Room, now: number) => {
       const r = Mystery.timeoutTurn(my);
       if (!r) break;
       afterMystery(room, r.actor, r.result, room.turnEndsAt);
+      continue;
+    }
+    if (room.game === "land") {
+      const l = room.land;
+      if (room.status !== "playing" || !l || l.over || now < room.turnEndsAt) break;
+      const r = Land.timeoutTurn(l);
+      if (!r) break;
+      afterLand(room, r.actor, r.result, room.turnEndsAt);
       continue;
     }
     if (room.game === "jungle") {
@@ -248,6 +286,10 @@ const getMystery = (room: Room) => {
   if (room.status !== "playing" || !room.mystery) throw new BoardgameError("게임 중이 아니에요.", 409);
   return room.mystery;
 };
+const getLand = (room: Room) => {
+  if (room.status !== "playing" || !room.land) throw new BoardgameError("게임 중이 아니에요.", 409);
+  return room.land;
+};
 const getSplendor = (room: Room) => {
   if (room.status !== "playing" || !room.splendor) throw new BoardgameError("게임 중이 아니에요.", 409);
   return room.splendor;
@@ -263,7 +305,7 @@ const toView = (room: Room, viewerId: number | null, now: number): BoardgameRoom
     status: room.status,
     max: maxOf(room),
     members: [...room.members.values()].map(m => ({
-      userId: m.userId, nickname: m.nickname, ready: m.ready, playing: showGame && room.players.includes(m.userId) && !(room.game === "mystery" && room.mystery?.players[m.userId]?.gone),
+      userId: m.userId, nickname: m.nickname, ready: m.ready, playing: showGame && room.players.includes(m.userId) && !(room.game === "mystery" && room.mystery?.players[m.userId]?.gone) && !(room.game === "land" && room.land?.players[m.userId]?.out),
     })),
     turnEndsAt: room.turnEndsAt,
     turnMs: room.turnMs,
@@ -271,6 +313,7 @@ const toView = (room: Room, viewerId: number | null, now: number): BoardgameRoom
     splendor: showGame && room.game === "splendor" && room.splendor ? toSplendorView(room.splendor, viewerId) : null,
     jungle: showGame && room.game === "jungle" && room.jungle ? Jungle.toJungleView(room.jungle, viewerId) : null,
     mystery: showGame && room.game === "mystery" && room.mystery ? Mystery.toMysteryView(room.mystery, viewerId) : null,
+    land: showGame && room.game === "land" && room.land ? Land.toLandView(room.land) : null,
     chat: room.chat,
     serverNow: now,
   };
@@ -320,6 +363,17 @@ const doMystery = (userId: number, roomId: number, fn: (m: Mystery.MysteryState)
   return toView(room, userId, now);
 };
 
+const doLand = (userId: number, roomId: number, fn: (l: Land.LandState) => MoveResult): BoardgameRoomView => {
+  const now = Date.now();
+  const room = getRoom(roomId);
+  getMember(room, userId).lastSeen = now;
+  advance(room, now);
+  const result = fn(getLand(room));
+  afterLand(room, userId, result, now);
+  room.updatedAt = now;
+  return toView(room, userId, now);
+};
+
 // ------------------------------------------------------------ 공개 함수
 
 export const listRooms = (): BoardgameRoomSummary[] => {
@@ -347,7 +401,7 @@ export const createRoom = (user: User, name: string, game: unknown): BoardgameRo
     hostId: user.userId,
     status: "lobby",
     members: new Map([[user.userId, newMember(user, now)]]),
-    players: [], splendor: null, jungle: null, mystery: null, mysteryTurn: 0, mysteryLeft: 0, turnEndsAt: now, turnMs: TURN_MS, seenTurn: -1, endReason: null,
+    players: [], splendor: null, jungle: null, mystery: null, land: null, mysteryTurn: 0, mysteryLeft: 0, turnEndsAt: now, turnMs: TURN_MS, seenTurn: -1, endReason: null,
     chat: [], nextChatId: 1, updatedAt: now,
   };
   store.rooms.set(room.id, room);
@@ -412,7 +466,18 @@ export const startGame = (userId: number, roomId: number): BoardgameRoomView => 
   room.status = "playing";
   room.endReason = null;
   room.mystery = null;
-  if (room.game === "mystery") {
+  room.land = null;
+  if (room.game === "land") {
+    const names = new Map(room.players.map(id => [id, nick(room, id)]));
+    const l = Land.createLand(room.players, id => names.get(id) ?? "나간 사람");
+    room.splendor = null;
+    room.jungle = null;
+    room.land = l;
+    room.seenTurn = l.turnCount;
+    room.turnMs = Land.phaseMs(l);
+    room.turnEndsAt = now + room.turnMs;
+    say(room, `게임 시작! ${START_CASH}만을 들고 떠나요 (뒤 순서는 조금 더 받아요). 순서: ${l.order.map(id => nick(room, id)).join(" → ")}. ${LAND_ROUNDS}라운드가 끝났을 때 재산이 가장 많으면 이겨요.`);
+  } else if (room.game === "mystery") {
     const names = new Map(room.players.map(id => [id, nick(room, id)]));
     const my = Mystery.createMystery(room.players, id => names.get(id) ?? "나간 사람");
     room.splendor = null;
@@ -490,6 +555,13 @@ export const mysteryShow = (userId: number, roomId: number, card: unknown) => do
 export const mysteryAccuse = (userId: number, roomId: number, person: unknown, tool: unknown, place: unknown) =>
   doMystery(userId, roomId, m => Mystery.accuse(m, userId, person, tool, place));
 export const mysteryEnd = (userId: number, roomId: number) => doMystery(userId, roomId, m => Mystery.endTurn(m, userId));
+
+// ---- 지구 한 바퀴 행동 (값 검사는 lib/landEngine.ts 에서 한다)
+
+export const landRoll = (userId: number, roomId: number, dice: unknown) => doLand(userId, roomId, l => Land.rollDice(l, userId, dice));
+export const landAnswer = (userId: number, roomId: number, yes: unknown) => doLand(userId, roomId, l => Land.answer(l, userId, yes));
+export const landPick = (userId: number, roomId: number, cell: unknown) => doLand(userId, roomId, l => Land.pickCell(l, userId, cell));
+export const landSell = (userId: number, roomId: number, cell: unknown) => doLand(userId, roomId, l => Land.sellLand(l, userId, cell));
 
 export const chat = (userId: number, roomId: number, text: unknown): BoardgameRoomView => {
   const now = Date.now();

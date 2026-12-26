@@ -95,7 +95,7 @@
 .chatForm { display: flex; gap: 6px; }
 
 @media (max-width: 860px) {
-  .bottom { grid-template-columns: 1fr; }
+  .bottom { grid-template-columns: minmax(0, 1fr); }
   .chatBox { grid-column: auto; }
   .lobby { flex-direction: column; text-align: center; gap: 10px; }
 }
