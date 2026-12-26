@@ -117,6 +117,22 @@ export function SpecialIcon({ kind, className }: { kind: SpecialKind; className?
           <path d="M55 17q-14-9-27-3Q12 21 13 35t16 15" /><path d="M9 47q14 9 27 3 16-7 15-21T35 14" /><circle cx="32" cy="32" r="6" fill="#fff" />
         </g>
       )}
+      {kind === "island" && (
+        <g {...line}>
+          <path d="M4 50q7-5 14 0t14 0 14 0 14 0v8H4z" fill="#5fb7e0" />
+          <path d="M14 49q18-15 36 0z" fill="#f2d28b" />
+          <path d="M31 43q-4-14 3-25" fill="none" stroke="#7a4a2b" strokeWidth="5" />
+          <path d="M34 18Q22 8 14 20q10-3 20-2zM34 18q-4 10-14 14 2-11 14-14zM34 18q12-10 20 2-10-3-20-2zM34 18q12 3 13 15-10-4-13-15z" fill="#58b368" />
+        </g>
+      )}
+      {kind === "travel" && (
+        <g {...line}>
+          <circle cx="31" cy="34" r="20" fill="#7cc7ec" />
+          <path d="M20 22q8-5 13 1-1 7-7 7-1 6-6 5-4-7 0-13zM36 37q9-3 11 3-3 8-9 10-4-6-2-13z" fill="#79c26b" />
+          <path d="M5 45Q26 60 52 27" fill="none" stroke="#fff" strokeWidth="6" /><path d="M5 45Q26 60 52 27" fill="none" strokeDasharray="3 6" />
+          <path d="M44 22l15-13-4 19-5-4z" fill="#ef6a5b" />
+        </g>
+      )}
       {kind === "bank" && (
         <g {...line}>
           <path d="M12 34q0-14 20-14 8 0 13 3l7-5v10q4 3 5 7h4v9h-5q-3 5-8 7v7h-8v-5H26v5h-8v-8q-6-5-6-16z" fill="#f59ab5" />

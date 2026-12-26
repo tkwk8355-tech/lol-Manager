@@ -8,13 +8,13 @@
 import { randomBytes, randomInt } from "crypto";
 import { BoardgameError } from "./boardgameShared";
 import {
-  AIRPORT_FEE, AIRPORT_MAX_STEPS, CARD_MS, CELL_COUNT, CUSTOMS_RATE, DEPOSIT, DEPOSIT_BACK, DICE_MS, LAND_CELLS, LAND_DEBT_MS, LAND_PICK_MS, LAND_ROLL_MS, LAND_ROUNDS,
-  LEVELS, MAX_LEVEL, POSTCARDS, LATE_BONUS, SALARY, START_CASH,
+  AIRPORT_FEE, AIRPORT_MAX_STEPS, CARD_MS, CELL_COUNT, CUSTOMS_RATE, DEPOSIT, DEPOSIT_BACK, DICE_MS, ISLAND_TURNS, LAND_CELLS, LAND_DEBT_MS, LAND_PICK_MS, LAND_ROLL_MS, LAND_ROUNDS,
+  LEVELS, MAX_LEVEL, POSTCARDS, LATE_BONUS, RESCUE_FEE, SALARY, START_CASH, TRAVEL_FEE,
   canBuildAt, cellsOf, costOf, countryAt, eul, investedOf, sellPriceOf, stepMs, takeoverPriceOf, tollOf, worthOf,
   type Lands, type LandMove, type LandPhase, type LandRoll, type LandView,
 } from "./landShared";
 
-type Player = { userId: number; piece: number; cash: number; pos: number; oneDie: boolean; coupon: boolean; saving: boolean; out: "bankrupt" | "left" | null };
+type Player = { userId: number; piece: number; cash: number; pos: number; oneDie: boolean; coupon: boolean; saving: boolean; stuck: number; out: "bankrupt" | "left" | null };
 type Debt = { amount: number; to: number[]; reason: string; thenTakeover: boolean };
 
 export type LandState = {
@@ -56,7 +56,7 @@ export const alive = (s: LandState) => s.order.filter(id => !s.players[id].out);
 export const createLand = (playerIds: number[], names: (id: number) => string): LandState => {
   const order = shuffle(playerIds);
   const players: Record<number, Player> = {};
-  order.forEach((id, i) => { players[id] = { userId: id, piece: i, cash: START_CASH + i * LATE_BONUS, pos: 0, oneDie: false, coupon: false, saving: false, out: null }; });
+  order.forEach((id, i) => { players[id] = { userId: id, piece: i, cash: START_CASH + i * LATE_BONUS, pos: 0, oneDie: false, coupon: false, saving: false, stuck: 0, out: null }; });
   return {
     gameKey: randomBytes(6).toString("hex"),
     order, players, lands: {}, phase: "roll", turn: order[0], again: false, usedAgain: false, round: 1,
@@ -196,6 +196,16 @@ const land = (s: LandState, notes: string[]) => {
       if (!p.saving && p.cash >= DEPOSIT) setPhase(s, "bank");
       else { if (p.saving) notes.push("이미 적금을 들고 있어요."); endMove(s); }
       return;
+    case "travel":
+      if (p.cash >= TRAVEL_FEE) setPhase(s, "travel");
+      else { notes.push("비행기표를 살 돈이 모자라요."); endMove(s); }
+      return;
+    case "island":
+      p.stuck = ISLAND_TURNS;
+      s.again = false; // 같은 눈이어도 외딴섬에 갇히면 끝
+      notes.push("🏝️ 외딴섬에 떠내려왔어요!");
+      endMove(s);
+      return;
     case "storm":
       p.oneDie = true;
       notes.push("🌀 태풍! 다음에는 주사위를 1개만 굴릴 수 있어요.");
@@ -282,6 +292,7 @@ const buildAt = (s: LandState, p: Player, cell: number): string => {
 export const rollDice = (s: LandState, userId: number, count: unknown): LandResult => {
   const p = must(s, userId, ["roll"]);
   if (count !== 1 && count !== 2) throw err("주사위를 몇 개 굴릴지 골라 주세요.");
+  if (p.stuck > 0) return raft(s, p);
   if (count === 2 && p.oneDie) throw err("이번에는 주사위를 1개만 굴릴 수 있어요.");
   const dice = Array.from({ length: count }, () => randomInt(1, 7));
   const sum = dice.reduce((a, b) => a + b, 0);
@@ -296,6 +307,38 @@ export const rollDice = (s: LandState, userId: number, count: unknown): LandResu
   walk(s, sum, notes);
   land(s, notes);
   return { text, notes };
+};
+
+/** 외딴섬에서 뗏목 띄우기: 주사위 2개가 같은 눈이면 그만큼 나아가고, 아니면 한 번 쉰다 */
+const raft = (s: LandState, p: Player): LandResult => {
+  const dice = [randomInt(1, 7), randomInt(1, 7)];
+  s.card = null;
+  s.roll = { id: s.nextId++, userId: p.userId, dice };
+  s.again = false;
+  s.animMs = DICE_MS;
+  const notes: string[] = [];
+  if (dice[0] === dice[1]) {
+    p.stuck = 0;
+    notes.push("같은 눈! 뗏목을 타고 외딴섬을 빠져나왔어요.");
+    walk(s, dice[0] * 2, notes);
+    land(s, notes);
+  } else {
+    p.stuck--;
+    notes.push(p.stuck > 0 ? "파도에 밀려 돌아왔어요. 다음 차례에 다시 해 봐요." : "지나가던 배가 봤어요! 다음 차례에는 그냥 나갈 수 있어요.");
+    nextTurn(s);
+  }
+  return { text: `🛶 뗏목 띄우기 ${dice.join(" + ")}`, notes };
+};
+
+/** 외딴섬에서 구조선 부르기: 요금을 내면 바로 평소처럼 굴린다 */
+export const callRescue = (s: LandState, userId: number): LandResult => {
+  const p = must(s, userId, ["roll"]);
+  if (p.stuck < 1) throw err("외딴섬에 있을 때만 부를 수 있어요.");
+  if (p.cash < RESCUE_FEE) throw err("구조선을 부를 돈이 모자라요.");
+  p.cash -= RESCUE_FEE;
+  p.stuck = 0;
+  setPhase(s, "roll");
+  return { text: `🚤 구조선 부르기 (−${RESCUE_FEE}만)`, notes: [] };
 };
 
 /** 사기 · 짓기 · 사들이기 · 적금 묻는 말에 답한다 */
@@ -330,11 +373,11 @@ export const answer = (s: LandState, userId: number, yes: unknown): LandResult =
   return { text, notes: [] };
 };
 
-/** 우리 집: 지을 나라 고르기 / 환승 공항: 갈 칸 고르기. null 이면 안 한다 */
+/** 우리 집: 지을 나라 고르기 / 환승 공항 · 자유 항공권: 갈 칸 고르기. null 이면 안 한다 */
 export const pickCell = (s: LandState, userId: number, cell: unknown): LandResult => {
-  const p = must(s, userId, ["home", "airport"]);
+  const p = must(s, userId, ["home", "airport", "travel"]);
   if (cell === null) {
-    const text = s.phase === "home" ? "건물을 짓지 않았어요." : "환승하지 않았어요.";
+    const text = s.phase === "home" ? "건물을 짓지 않았어요." : s.phase === "travel" ? "항공권을 쓰지 않았어요." : "환승하지 않았어요.";
     endMove(s);
     return { text, notes: [] };
   }
@@ -346,12 +389,15 @@ export const pickCell = (s: LandState, userId: number, cell: unknown): LandResul
     return { text, notes: [] };
   }
   const steps = (cell - p.pos + CELL_COUNT) % CELL_COUNT;
-  if (steps < 1 || steps > AIRPORT_MAX_STEPS) throw err(`${AIRPORT_MAX_STEPS}칸 앞까지만 갈 수 있어요.`);
-  p.cash -= AIRPORT_FEE;
+  const travel = s.phase === "travel";
+  if (steps < 1) throw err("다른 칸을 골라 주세요.");
+  if (!travel && steps > AIRPORT_MAX_STEPS) throw err(`${AIRPORT_MAX_STEPS}칸 앞까지만 갈 수 있어요.`);
+  const fee = travel ? TRAVEL_FEE : AIRPORT_FEE;
+  p.cash -= fee;
   const notes: string[] = [];
   walk(s, steps, notes);
   land(s, notes);
-  return { text: `✈️ ${cellName(cell)}까지 환승 (−${AIRPORT_FEE}만)`, notes };
+  return { text: `✈️ ${cellName(cell)}까지 ${travel ? "자유 항공권으로 이동" : "환승"} (−${fee}만)`, notes };
 };
 
 /** 돈이 모자랄 때 나라 팔기. 갚을 만큼 모이면 바로 낸다 */
@@ -386,7 +432,7 @@ export const timeoutTurn = (s: LandState): { actor: number; result: LandResult }
       notes.push(...one.notes);
     }
     r = { text: texts.join(" · "), notes };
-  } else if (s.phase === "home" || s.phase === "airport") r = pickCell(s, actor, null);
+  } else if (s.phase === "home" || s.phase === "airport" || s.phase === "travel") r = pickCell(s, actor, null);
   else r = answer(s, actor, false);
   return { actor, result: { text: `⏰ 시간 초과 — ${r.text}`, notes: r.notes } };
 };

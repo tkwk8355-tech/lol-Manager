@@ -12,8 +12,8 @@ import styles from "./LandBoard.module.css";
 import { Building, DieFace, PIECE_COLORS, Piece, SpecialIcon } from "./landArt";
 import LandMap, { TALL, WIDE } from "./LandMap";
 import {
-  AIRPORT_FEE, AIRPORT_MAX_STEPS, CARD_MS, CELL_COUNT, CONTINENTS, CUSTOMS_RATE, DEPOSIT, DEPOSIT_BACK, DICE_MS, LAND_CELLS, LAND_DEBT_MS, LAND_PICK_MS, LAND_ROLL_MS, LAND_ROUNDS,
-  LEVELS, POSTCARDS, SALARY, SELL_RATE, START_CASH, TAKEOVER_RATE,
+  AIRPORT_FEE, AIRPORT_MAX_STEPS, CARD_MS, CELL_COUNT, CONTINENTS, CUSTOMS_RATE, DEPOSIT, DEPOSIT_BACK, DICE_MS, ISLAND_TURNS, LAND_CELLS, LAND_DEBT_MS, LAND_PICK_MS, LAND_ROLL_MS, LAND_ROUNDS,
+  LEVELS, POSTCARDS, RESCUE_FEE, SALARY, SELL_RATE, START_CASH, TAKEOVER_RATE, TRAVEL_FEE,
   baseTollOf, canBuildAt, cellsOf, continentBonus, costOf, countryAt, eul, sellPriceOf, stepMs, takeoverPriceOf, tollOf,
   type LandView, type SpecialKind,
 } from "@/lib/landShared";
@@ -51,6 +51,8 @@ const SPECIAL_INFO: Record<SpecialKind, string> = {
   airport: `${AIRPORT_FEE}만을 내면 1~${AIRPORT_MAX_STEPS}칸 앞 중에서 원하는 칸으로 갈 수 있어요.`,
   storm: "다음에는 주사위를 1개만 굴릴 수 있어요.",
   bank: `${DEPOSIT}만을 맡기면 다음에 우리 집을 지날 때 ${DEPOSIT_BACK}만으로 돌려받아요. 한 번에 하나만 들 수 있어요.`,
+  travel: `${TRAVEL_FEE}만을 내면 판 위 어느 칸이든 골라서 바로 갈 수 있어요.`,
+  island: `최대 ${ISLAND_TURNS}번 쉬어요. 구조선(${RESCUE_FEE}만)을 부르거나, 뗏목을 띄워 주사위 2개가 같은 눈이면 바로 나와요.`,
   customs: `가지고 있는 현금의 ${CUSTOMS_RATE * 100}%를 내요.`,
 };
 
@@ -149,7 +151,9 @@ export function LandRules({ className }: { className?: string }) {
       <li><b>주사위</b>: 1개만 굴릴지 2개 굴릴지 내가 골라요. 2개가 같은 눈이면 한 번 더 굴려요 (한 차례에 한 번).</li>
       <li><b>나라</b>: 빈 나라는 살 수 있고, 산 자리에서 바로 카페까지 지을 수 있어요. 내 나라에 다시 오면 {LEVELS.slice(1).join(" → ")} 순서로 한 단계씩 지어요. 남의 나라에 가면 통행료를 내요.</li>
       <li><b>사들이기</b>: 통행료를 낸 다음, 주인이 투자한 돈의 {TAKEOVER_RATE}배를 주고 그 나라를 가져올 수 있어요. 전망탑이 있는 나라는 안 돼요.</li>
-      <li><b>대륙</b>: 한 대륙 5개국 중 3곳을 가지면 통행료 1.5배, 5곳을 모두 가지면 2배예요.</li>
+      <li><b>대륙</b>: 한 대륙 4개국 중 3곳을 가지면 통행료 1.5배, 4곳을 모두 가지면 2배예요.</li>
+      <li><b>자유 항공권</b>: {TRAVEL_FEE}만을 내면 원하는 칸 아무 데나 바로 가요.</li>
+      <li><b>외딴섬</b>: 최대 {ISLAND_TURNS}번 쉬어요. 구조선({RESCUE_FEE}만)을 부르거나 주사위 2개가 같은 눈이면 바로 나와요.</li>
       <li><b>특별한 칸</b>: 우리 집(용돈 {SALARY}만) · 환승 공항({AIRPORT_FEE}만 내고 1~{AIRPORT_MAX_STEPS}칸 골라 가기) · 엽서 · 태풍(다음엔 주사위 1개) · 여행 적금({DEPOSIT}만 맡기면 우리 집에서 {DEPOSIT_BACK}만) · 세관(현금의 {CUSTOMS_RATE * 100}%)</li>
       <li><b>돈이 모자라면</b>: 투자한 돈의 {SELL_RATE * 100}%를 받고 나라를 팔아 갚아요. 다 팔아도 모자라면 파산이에요.</li>
       <li><b>시간</b>: 굴리기 {LAND_ROLL_MS / 1000}초 · 고르기 {LAND_PICK_MS / 1000}초 · 돈 마련하기 {LAND_DEBT_MS / 1000}초. 넘기면 주사위는 대신 굴리고, 사기와 짓기는 안 한 것으로 해요.</li>
@@ -225,8 +229,9 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
     : v.phase === "home" ? cellsOf(v.lands, me.userId).filter(c => canBuildAt(v.lands, me.userId, me.cash, c))
       : v.phase === "airport" ? Array.from({ length: AIRPORT_MAX_STEPS }, (_, i) => (me.pos + i + 1) % CELL_COUNT)
         : v.phase === "debt" ? cellsOf(v.lands, me.userId) : [];
+  const travelling = myTurn && v.phase === "travel"; // 어느 칸이든 갈 수 있어서 칸을 반짝이지 않는다
   const clickCell = (cell: number) => {
-    if (options.includes(cell)) setPicked(cell);
+    if (options.includes(cell) || (travelling && cell !== me?.pos)) setPicked(cell);
     else setLook(look === cell ? null : cell);
   };
 
@@ -234,8 +239,8 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
   const here = turn ? LAND_CELLS[turn.pos].name : "";
   const status = v.over ? "여행 끝!"
     : playing ? `${nameOf(view.roll?.userId ?? view.turnUserId)} 님 ${dice.rolling ? "주사위 굴리는 중" : "이동 중"}`
-      : myTurn ? { roll: "내 차례! 주사위를 굴려요", buy: `${eul(here)} 살까요?`, build: `${here}에 건물을 지을까요?`, takeover: `${eul(here)} 사들일까요?`, home: "우리 집 도착! 어디에 지을까요?", airport: "어디로 환승할까요?", bank: "여행 적금을 들까요?", debt: "나라를 팔아 돈을 마련해요" }[v.phase]
-        : { roll: `${who} 차례`, buy: `${who}이 ${eul(here)} 살지 고민 중`, build: `${who}이 건물을 지을지 고민 중`, takeover: `${who}이 ${eul(here)} 사들일지 고민 중`, home: `${who}이 지을 곳을 고르는 중`, airport: `${who}이 환승할 곳을 고르는 중`, bank: `${who}이 적금을 들지 고민 중`, debt: `${who}이 돈을 마련하는 중` }[v.phase];
+      : myTurn ? { roll: me?.stuck ? "외딴섬에 갇혔어요!" : "내 차례! 주사위를 굴려요", travel: "자유 항공권! 어디로 갈까요?", buy: `${eul(here)} 살까요?`, build: `${here}에 건물을 지을까요?`, takeover: `${eul(here)} 사들일까요?`, home: "우리 집 도착! 어디에 지을까요?", airport: "어디로 환승할까요?", bank: "여행 적금을 들까요?", debt: "나라를 팔아 돈을 마련해요" }[v.phase]
+        : { roll: turn?.stuck ? `${who}은 외딴섬에 있어요` : `${who} 차례`, travel: `${who}이 여행지를 고르는 중`, buy: `${who}이 ${eul(here)} 살지 고민 중`, build: `${who}이 건물을 지을지 고민 중`, takeover: `${who}이 ${eul(here)} 사들일지 고민 중`, home: `${who}이 지을 곳을 고르는 중`, airport: `${who}이 환승할 곳을 고르는 중`, bank: `${who}이 적금을 들지 고민 중`, debt: `${who}이 돈을 마련하는 중` }[v.phase];
 
   const yesNo = (yes: string, no: string, detail: React.ReactNode) => (
     <>
@@ -252,6 +257,17 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
     const cell = me.pos, l = v.lands[cell];
     switch (v.phase) {
       case "roll":
+        if (me.stuck > 0) {
+          return (
+            <>
+              <div className={styles.go}>
+                <button type="button" className={styles.main} disabled={busy} onClick={() => send({ action: "lroll", dice: 2 })}>뗏목 띄우기<small>같은 눈이면 탈출</small></button>
+                <button type="button" className={styles.main} disabled={busy || me.cash < RESCUE_FEE} onClick={() => send({ action: "lrescue" })}>구조선 −{RESCUE_FEE}만<small>바로 굴리기</small></button>
+              </div>
+              <p className={styles.hint}>뗏목이 실패해도 {me.stuck}번만 쉬면 나갈 수 있어요.</p>
+            </>
+          );
+        }
         return (
           <>
             <div className={styles.go}>
@@ -269,6 +285,18 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
       case "bank": return yesNo(`적금 들기 −${DEPOSIT}만`, "안 들기", <p className={styles.hint}>다음에 우리 집을 지날 때 <b>{DEPOSIT_BACK}만</b>으로 돌려받아요.</p>);
       case "takeover":
         return l && yesNo(`사들이기 −${takeoverPriceOf(cell, l.level)}만`, "안 하기", <PriceTable cell={cell} view={v} />);
+      case "travel":
+        return (
+          <>
+            {picked === null ? <p className={styles.hint}>판에서 가고 싶은 칸을 눌러 주세요.</p> : <PriceTable cell={picked} view={v} />}
+            <div className={styles.go}>
+              <button type="button" className={styles.ghost} disabled={busy} onClick={() => send({ action: "lpick", cell: null })}>안 가기</button>
+              <button type="button" className={styles.main} disabled={busy || picked === null} onClick={() => send({ action: "lpick", cell: picked })}>
+                {picked === null ? "칸을 골라 주세요" : `출발 −${TRAVEL_FEE}만`}
+              </button>
+            </div>
+          </>
+        );
       case "home": case "airport": {
         const p = picked;
         return (
@@ -313,7 +341,7 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
 
   const rank = [...v.players].sort((a, b) => Number(!!a.out) - Number(!!b.out) || b.worth - a.worth);
   const pct = turnMs > 0 ? Math.max(0, Math.min(1, turnLeft / turnMs)) : 0;
-  const bigPanel = myTurn && (v.phase === "buy" || v.phase === "takeover" || v.phase === "debt"); // 가격표 · 목록이 길어서 엽서 · 주사위는 접는다
+  const bigPanel = myTurn && (v.phase === "buy" || v.phase === "takeover" || v.phase === "debt" || (v.phase === "travel" && picked !== null)); // 가격표 · 목록이 길어서 엽서 · 주사위는 접는다
   const showLook = look !== null && !(myTurn && (v.phase === "buy" || v.phase === "takeover"));
 
   return (
@@ -325,7 +353,7 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
             <div className={styles.seatText}>
               <b>{p.name}{p.userId === myId ? " (나)" : ""}</b>
               {p.out ? <small>{p.out === "bankrupt" ? "파산" : "나감"}</small> : <small>재산 {p.worth}만<span className={styles.count}> · {cellsOf(v.lands, p.userId).length}개국</span></small>}
-              {(p.oneDie || p.coupon || p.saving) && !p.out && <small className={styles.tags}>{p.oneDie && <i>주사위 1개</i>}{p.coupon && <i>통행료 반값</i>}{p.saving && <i>적금</i>}</small>}
+              {(p.oneDie || p.coupon || p.saving || p.stuck > 0) && !p.out && <small className={styles.tags}>{p.stuck > 0 && <i>외딴섬</i>}{p.oneDie && <i>주사위 1개</i>}{p.coupon && <i>통행료 반값</i>}{p.saving && <i>적금</i>}</small>}
             </div>
             {!p.out && <span className={styles.cash}>{p.cash}<small>만</small><CashDelta cash={p.cash} /></span>}
           </div>

@@ -2678,10 +2678,10 @@ feat(boardgame): 야시장 추리 게임 '도둑 잡기' 추가 (2~5명)
 [커밋 메시지]
 feat(boardgame): 나라를 사고 통행료를 받는 '지구 한 바퀴' 추가 (2~4명)
 
-- 36칸(나라 25곳 · 5개 대륙)을 돌며 나라를 사고 카페 → 리조트 → 전망탑을 짓는다. 나라 이름과 국기를 쓴다
+- 36칸(나라 24곳 · 6개 대륙)을 돌며 나라를 사고 카페 → 리조트 → 전망탑을 짓는다. 나라 이름과 국기를 쓴다
 - 주사위를 1개 · 2개 중 골라 굴리고, 같은 눈이면 한 번 더 (한 차례에 한 번)
-- 통행료를 낸 뒤 투자한 돈의 2배로 사들이기, 한 대륙 3곳이면 통행료 1.5배 · 5곳이면 2배
-- 특별한 칸: 우리 집(용돈) · 환승 공항(1~6칸 골라 가기) · 엽서 14종 · 여행 적금 · 태풍 · 세관
+- 통행료를 낸 뒤 투자한 돈의 2배로 사들이기, 한 대륙 3곳이면 통행료 1.5배 · 4곳이면 2배
+- 특별한 칸: 네 모서리에 우리 집(용돈) · 자유 항공권(아무 칸이나 가기) · 외딴섬(최대 2번 쉬기) · 태풍, 나머지는 환승 공항(1~6칸 골라 가기) · 엽서 14종 · 여행 적금 · 세관
 - 돈이 모자라면 나라를 팔아 갚고, 다 팔아도 모자라면 파산. 20라운드 뒤 재산이 가장 많거나 혼자 남으면 승리
 - 굴리기 40초 · 고르기 30초 · 돈 마련하기 60초, 넘기면 자동 진행. 새로고침해도 15초 안이면 이어서 진행
 - 비스듬히 내려다보는 입체 판(폰은 세로 판), 서 있는 말과 건물, 던져져 구르는 입체 주사위
@@ -2689,7 +2689,7 @@ feat(boardgame): 나라를 사고 통행료를 받는 '지구 한 바퀴' 추가
 - 패치 노트(2026-12-26)에 추가
 
 [변경 파일]
-- lib/landShared.ts(새 파일), lib/landEngine.ts(새 파일), public/boardgame/flags/(새 폴더, 국기 25개)
+- lib/landShared.ts(새 파일), lib/landEngine.ts(새 파일), public/boardgame/flags/(새 폴더, 국기 24개)
 - app/components/minigame/LandBoard.tsx(새 파일), LandMap.tsx(새 파일), LandBoard.module.css(새 파일), landArt.tsx(새 파일)
 - lib/boardgameShared.ts, lib/boardgameGame.ts, app/api/minigame/boardgame/route.ts
 - app/components/minigame/BoardgameGame.tsx, app/content/ContentHub.tsx, app/components/PatchNotesModal.tsx

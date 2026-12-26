@@ -559,6 +559,7 @@ export const mysteryEnd = (userId: number, roomId: number) => doMystery(userId, 
 // ---- 지구 한 바퀴 행동 (값 검사는 lib/landEngine.ts 에서 한다)
 
 export const landRoll = (userId: number, roomId: number, dice: unknown) => doLand(userId, roomId, l => Land.rollDice(l, userId, dice));
+export const landRescue = (userId: number, roomId: number) => doLand(userId, roomId, l => Land.callRescue(l, userId));
 export const landAnswer = (userId: number, roomId: number, yes: unknown) => doLand(userId, roomId, l => Land.answer(l, userId, yes));
 export const landPick = (userId: number, roomId: number, cell: unknown) => doLand(userId, roomId, l => Land.pickCell(l, userId, cell));
 export const landSell = (userId: number, roomId: number, cell: unknown) => doLand(userId, roomId, l => Land.sellLand(l, userId, cell));
