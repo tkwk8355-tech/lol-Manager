@@ -6,8 +6,8 @@ import { MemoryGameError, flipMemory, startMemory } from "@/lib/memoryGame";
 // =============================================================
 // 미니게임: 카드 짝 맞추기 — 기록 저장 + 랭킹 (시간이 짧을수록 위)
 // GET  /api/minigame/memory?period=week|all → 랭킹(1인 최단 기록) + 내 순위
-// POST { action: "start" }            → 새 판 (카드 위치는 안 알려줌)
-// POST { action: "flip", index }      → 그 카드 그림 + 짝 결과. 마지막 짝이면 기록 저장 결과도 같이
+// POST { action: "start" }            → 새 판 (카드 24장의 위치 faces도 같이 보냄)
+// POST { action: "flip", index }      → 서버 쪽 판에도 뒤집기 반영 (시간 재기 · 확인용). 마지막 짝이면 기록 저장 결과도 같이
 // =============================================================
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ error: "잘못된 요청" }, { status: 400 });
 
-  // 뒤집기는 자주 오니까 DB 조회 없이 쿠키 서명만 확인한다 (카드 그림이 늦게 뜨던 원인 중 하나).
+  // 뒤집기는 자주 오니까 DB 조회 없이 쿠키 서명만 확인한다 (요청이 밀리면 서버가 재는 시간이 늘어난다).
   // 판 시작 · 기록 저장은 그대로 DB로 계정 상태까지 확인한다.
   if (body.action === "flip") {
     const session = verifySessionToken(req.cookies.get(SESSION_COOKIE_NAME)?.value);

@@ -1,6 +1,8 @@
 // =============================================================
 // 카드 짝 맞추기: 서버 메모리 상태
-// - 카드 위치는 서버만 안다. 화면은 카드를 뒤집을 때마다 서버에 물어서 그림을 받는다 (미리 보고 외우기 방지).
+// - 카드 위치는 새 판을 시작할 때 화면에도 다 보낸다. 뒤집는 순간 핑과 상관없이 얼굴이 바로 뜨게 하려는 것.
+//   (개발자 도구로 정답을 볼 수 있다는 점은 감수하기로 함)
+// - 화면은 뒤집은 카드를 누른 순서대로 계속 알려 주고, 서버는 같은 규칙으로 판을 따라가며 확인한다.
 // - 시간은 서버가 잰다: 첫 카드를 뒤집은 시각 ~ 마지막 짝을 맞춘 시각.
 // - 규칙: 두 장을 뒤집어 같으면 그대로 열림. 다르면 다음 카드를 뒤집을 때 둘 다 다시 덮인다.
 // =============================================================
@@ -52,13 +54,14 @@ const cleanup = (now: number) => {
   for (const [id, s] of sessions) if (now - s.createdAt > SESSION_MS) sessions.delete(id);
 };
 
-/** 새 판. 위치는 알려주지 않고, 쓰이는 챔피언 12명만 (그림 미리 불러오기용, 순서 섞음) */
+/** 새 판. faces = 카드 24장의 챔피언(자리 순서대로), preload = 쓰이는 챔피언 12명 (그림 미리 불러오기용) */
 export const startMemory = (userId: number) => {
   const now = Date.now();
   cleanup(now);
   const champs = shuffle(CHAMPION_POOL.slice()).slice(0, MEMORY_PAIRS);
+  const faces = shuffle([...champs, ...champs]);
   sessions.set(userId, {
-    faces: shuffle([...champs, ...champs]),
+    faces,
     matched: Array(MEMORY_CARDS).fill(false),
     open: [],
     firstAt: 0,
@@ -66,7 +69,7 @@ export const startMemory = (userId: number) => {
     flips: 0,
     done: false,
   });
-  return { cols: MEMORY_COLS, rows: MEMORY_ROWS, preload: shuffle(champs.slice()) };
+  return { cols: MEMORY_COLS, rows: MEMORY_ROWS, faces: faces.slice(), preload: champs };
 };
 
 export const flipMemory = (userId: number, index: unknown): FlipResult => {

@@ -3,8 +3,8 @@
 // =============================================================
 // 미니게임: 카드 짝 맞추기 (챔피언 카드 24장 · 12쌍)
 // - 카드를 두 장씩 뒤집어 같은 챔피언을 찾는다. 첫 카드를 뒤집는 순간부터 다 맞출 때까지의 시간이 기록.
-// - 카드 위치는 서버만 알고, 뒤집을 때마다 서버에 물어본다. 요청은 누른 순서대로 하나씩 보낸다.
-//   (뒤집는 애니메이션이 도는 동안 응답이 와서 기다리는 느낌은 거의 없다)
+// - 카드 위치는 시작할 때 한 번에 받아서, 뒤집기 · 짝 판정 · 덮기를 화면에서 바로 처리한다 (핑 영향 없음).
+// - 뒤집은 카드는 뒤에서 누른 순서대로 하나씩 서버에 알린다. 서버가 시간을 재고 확인해서 기록을 저장한다.
 // - 틀린 두 장은 0.7초 뒤 덮이고, 그 전에 다른 카드를 누르면 바로 덮인다 (서버 규칙과 같음)
 // =============================================================
 
@@ -18,6 +18,7 @@ import { setSoundEnabled, sfx, unlockAudio } from "./tetrisSound";
 const API = "/api/minigame/memory";
 const CARD_COUNT = 24;
 const MISMATCH_SHOW_MS = 700;
+const FLIP_TIMEOUT_MS = 15_000; // 서버 답이 이보다 늦으면 끊긴 것으로 본다
 const SOUND_KEY = "memory-sound";
 
 type Phase = "ready" | "loading" | "playing" | "result";
@@ -32,6 +33,20 @@ type FlipRes = {
 type Result = { timeMs: number; flips: number; best: number | null; isNewBest: boolean; weekRank: number | null; saveError?: string };
 
 const freshCards = (): Card[] => Array.from({ length: CARD_COUNT }, () => ({ face: null, up: false, matched: false }));
+
+/** 뒤집기 한 번을 서버에 알린다. 연결 실패 · 시간 초과면 status 0 */
+const postFlip = async (index: number): Promise<{ status: number; json: FlipRes | null }> => {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), FLIP_TIMEOUT_MS);
+  try {
+    const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "flip", index }), signal: ctrl.signal });
+    return { status: res.status, json: (await res.json().catch(() => null)) as FlipRes | null };
+  } catch {
+    return { status: 0, json: null };
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 export default function MemoryGame() {
   const [phase, setPhase] = useState<Phase>("ready");
@@ -51,7 +66,10 @@ export default function MemoryGame() {
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const closeTimerRef = useRef<number | null>(null);
   const firstAtRef = useRef(0);
-  const doneRef = useRef(false); // 끝나면 화면 시계를 멈추고 서버가 잰 시간을 보여준다
+  const doneRef = useRef(false); // 다 맞추면 화면 시계를 바로 멈추고, 답이 오면 서버가 잰 시간을 보여준다
+  const doneMsRef = useRef(0); // 화면에서 잰 시간 (서버 답을 못 받았을 때만 결과로 쓴다)
+  const flipsRef = useRef(0);
+  const facesRef = useRef<string[]>([]); // 카드 24장의 챔피언 (자리 순서대로)
   const gameIdRef = useRef(0); // 다시 시작하면 이전 판의 늦은 응답은 무시
   const preloadRef = useRef<HTMLImageElement[]>([]);
 
@@ -86,7 +104,9 @@ export default function MemoryGame() {
     const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start" }) }).catch(() => null);
     const json = await res?.json().catch(() => null);
     if (!res?.ok || !json) { setError(json?.error ?? "시작하지 못했어요. 로그인 상태를 확인해 주세요."); goPhase("ready"); return; }
-    // 쓰이는 챔피언 그림 12장을 미리 받아서 그림까지 풀어 둔다 (위치는 모름).
+    const faces = json.faces as unknown;
+    if (!Array.isArray(faces) || faces.length !== CARD_COUNT) { setError("카드를 받지 못했어요. 새로고침한 뒤 다시 시작해 주세요."); goPhase("ready"); return; }
+    // 쓰이는 챔피언 그림 12장을 미리 받아서 그림까지 풀어 둔다.
     // 다 될 때까지(최대 2초) 기다렸다가 시작해서, 뒤집는 순간 그림이 바로 뜬다.
     const imgs = ((json.preload ?? []) as string[]).map(name => { const img = new Image(); img.decoding = "async"; img.src = championImg(name); return img; });
     preloadRef.current = imgs; // 다시 시작할 때까지 들고 있어서 브라우저가 풀어 둔 그림을 버리지 않게
@@ -99,6 +119,9 @@ export default function MemoryGame() {
     queueRef.current = Promise.resolve();
     firstAtRef.current = 0;
     doneRef.current = false;
+    doneMsRef.current = 0;
+    flipsRef.current = 0;
+    facesRef.current = faces as string[];
     updateCards(() => freshCards());
     setElapsed(0); setFlips(0); setPairs(0);
     goPhase("playing");
@@ -108,72 +131,84 @@ export default function MemoryGame() {
     updateCards(prev => prev.map((c, i) => (list.includes(i) && !c.matched ? { ...c, up: false } : c)));
   };
 
+  // 서버와 이어 갈 수 없을 때. 다 맞춘 뒤라면 화면에서 잰 시간이라도 결과로 보여주고, 아니면 시작 화면으로 돌아간다.
   const fail = (message: string) => {
+    gameIdRef.current++; // 줄 서 있던 이 판의 나머지 요청은 보내지 않는다
     clearCloseTimer();
+    if (doneRef.current) {
+      setResult({ timeMs: doneMsRef.current, flips: flipsRef.current, best: null, isNewBest: false, weekRank: null, saveError: `기록을 저장하지 못했어요. ${message}` });
+      goPhase("result");
+      return;
+    }
     setError(message);
     goPhase("ready");
   };
 
   const flip = (i: number) => {
-    if (phaseRef.current !== "playing") return;
-    const open = openRef.current;
-    if (open.includes(i)) return;
+    if (phaseRef.current !== "playing" || doneRef.current) return;
+    if (openRef.current.includes(i)) return;
     if (cardsRef.current[i].matched || cardsRef.current[i].up) return;
     // 틀린 두 장이 열려 있으면 바로 덮고 새 카드를 연다
-    if (open.length === 2) { clearCloseTimer(); closeCards(open); openRef.current = []; }
+    if (openRef.current.length === 2) { clearCloseTimer(); closeCards(openRef.current); openRef.current = []; }
     openRef.current.push(i);
     if (!firstAtRef.current) firstAtRef.current = performance.now();
-    updateCards(prev => prev.map((c, k) => (k === i ? { ...c, up: true } : c)));
+    const face = facesRef.current[i];
+    updateCards(prev => prev.map((c, k) => (k === i ? { ...c, face, up: true } : c)));
+    flipsRef.current++;
+    setFlips(flipsRef.current);
     sfx.rotate();
 
-    const gameId = gameIdRef.current;
-    queueRef.current = queueRef.current.then(async () => {
-      if (gameId !== gameIdRef.current) return;
-      const res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "flip", index: i }) }).catch(() => null);
-      const json = (await res?.json().catch(() => null)) as FlipRes | null;
-      if (gameId !== gameIdRef.current) return;
-      if (res?.status === 409 && json?.error && !json.error.includes("끝난")) {
-        // 이미 열린 · 맞춘 카드라는 거절: 판은 그대로 두고 이 카드만 되돌린다 (재시작하지 않음)
-        openRef.current = openRef.current.filter(k => k !== i);
-        updateCards(prev => prev.map((c, k) => (k === i && !c.matched ? { ...c, up: false } : c)));
-        return;
-      }
-      if (!res?.ok || !json) { fail(json?.error ?? "연결이 끊겼어요. 다시 시작해 주세요."); return; }
-      setFlips(json.flips);
-      updateCards(prev => prev.map((c, k) => (k === i ? { ...c, face: json.face } : c)));
-      if (json.matched) {
-        const [a, b] = json.matched;
-        openRef.current = openRef.current.filter(k => k !== a && k !== b);
-        updateCards(prev => prev.map((c, k) => (k === a || k === b ? { ...c, up: true, matched: true } : c)));
-        setPairs(p => p + 1);
-        if (!json.done) sfx.clear(1);
-      } else if (openRef.current.length === 2 && openRef.current[1] === i) {
+    if (openRef.current.length === 2) {
+      const pair = openRef.current.slice();
+      if (facesRef.current[pair[0]] === facesRef.current[pair[1]]) {
+        openRef.current = [];
+        updateCards(prev => prev.map((c, k) => (pair.includes(k) ? { ...c, matched: true } : c)));
+        setPairs(cardsRef.current.filter(c => c.matched).length / 2);
+        if (cardsRef.current.every(c => c.matched)) {
+          doneRef.current = true;
+          doneMsRef.current = Math.round(performance.now() - firstAtRef.current);
+          setElapsed(doneMsRef.current);
+          sfx.finish();
+        } else sfx.clear(1);
+      } else {
         // 틀렸다: 잠깐 보여 주고 덮는다 (그 사이 다른 카드를 누르면 바로 덮임)
         sfx.lock();
-        const pair = openRef.current.slice();
         clearCloseTimer();
         closeTimerRef.current = window.setTimeout(() => {
           closeTimerRef.current = null;
-          if (openRef.current.length === 2 && openRef.current[0] === pair[0] && openRef.current[1] === pair[1]) {
-            closeCards(pair);
-            openRef.current = [];
-          }
+          closeCards(pair);
+          openRef.current = [];
         }, MISMATCH_SHOW_MS);
       }
-      if (json.done && json.timeMs !== null) {
-        doneRef.current = true;
-        clearCloseTimer();
-        setElapsed(json.timeMs);
-        sfx.finish();
-        const r = json.record;
-        setResult({
-          timeMs: json.timeMs, flips: json.flips,
-          best: r?.best ?? null, isNewBest: r?.isNewBest ?? false, weekRank: r?.weekRank ?? null,
-          saveError: json.recordError,
-        });
-        window.setTimeout(() => { if (gameId === gameIdRef.current) goPhase("result"); }, 450);
-        setRankKey(k => k + 1);
+    }
+    sendFlip(i, doneRef.current);
+  };
+
+  // 뒤집기를 서버에 알린다 (누른 순서대로 하나씩). 답은 실패 처리와 마지막 결과에만 쓴다.
+  const sendFlip = (i: number, last: boolean) => {
+    const gameId = gameIdRef.current;
+    const face = facesRef.current[i];
+    queueRef.current = queueRef.current.then(async () => {
+      if (gameId !== gameIdRef.current) return;
+      const { status, json } = await postFlip(i);
+      if (gameId !== gameIdRef.current) return;
+      // 이미 열린 · 맞춘 카드라는 거절은 판을 끊지 않는다. 마지막 카드라면 결과를 못 받으므로 아래에서 실패로 처리
+      if (status === 409 && !last && !json?.error?.includes("끝난")) return;
+      if (status !== 200 || !json) { fail(json?.error ?? "연결이 끊겼어요. 다시 시작해 주세요."); return; }
+      if (json.face !== face || (last && (!json.done || json.timeMs === null))) {
+        fail("서버의 판과 달라졌어요. 다른 창에서 새 판을 시작했는지 확인하고 다시 시작해 주세요.");
+        return;
       }
+      if (!last || json.timeMs === null) return;
+      setElapsed(json.timeMs);
+      const r = json.record;
+      setResult({
+        timeMs: json.timeMs, flips: json.flips,
+        best: r?.best ?? null, isNewBest: r?.isNewBest ?? false, weekRank: r?.weekRank ?? null,
+        saveError: json.recordError,
+      });
+      window.setTimeout(() => { if (gameId === gameIdRef.current) goPhase("result"); }, 450);
+      setRankKey(k => k + 1);
     });
   };
 
