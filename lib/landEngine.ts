@@ -146,7 +146,7 @@ const afterPay = (s: LandState, d: Debt) => {
   else endMove(s);
 };
 
-/** dir 방향으로 한 칸씩. 앞으로 가다가 우리 집을 지나거나 도착하면 용돈 */
+/** dir 방향으로 한 칸씩. 앞으로 가다가 출발 칸을 지나거나 도착하면 월급 */
 const walk = (s: LandState, steps: number, notes: string[]) => {
   const p = s.players[s.turn];
   const dir = steps < 0 ? -1 : 1;
@@ -155,7 +155,7 @@ const walk = (s: LandState, steps: number, notes: string[]) => {
     p.pos = (p.pos + dir + CELL_COUNT) % CELL_COUNT;
     path.push(p.pos);
     if (dir > 0 && p.pos === 0) {
-      p.cash += SALARY; notes.push(`우리 집을 지나 용돈 ${SALARY}만을 받았어요.`);
+      p.cash += SALARY; notes.push(`출발 칸을 지나 월급 ${SALARY}만을 받았어요.`);
       if (p.saving) { p.saving = false; p.cash += DEPOSIT_BACK; notes.push(`여행 적금 ${DEPOSIT_BACK}만도 찾았어요!`); }
     }
   }
@@ -202,8 +202,8 @@ const land = (s: LandState, notes: string[]) => {
       return;
     case "island":
       p.stuck = ISLAND_TURNS;
-      s.again = false; // 같은 눈이어도 외딴섬에 갇히면 끝
-      notes.push("🏝️ 외딴섬에 떠내려왔어요!");
+      s.again = false; // 같은 눈이어도 무인도에 갇히면 끝
+      notes.push("🏝️ 무인도에 떠내려왔어요!");
       endMove(s);
       return;
     case "storm":
@@ -309,7 +309,7 @@ export const rollDice = (s: LandState, userId: number, count: unknown): LandResu
   return { text, notes };
 };
 
-/** 외딴섬에서 뗏목 띄우기: 주사위 2개가 같은 눈이면 그만큼 나아가고, 아니면 한 번 쉰다 */
+/** 무인도에서 뗏목 띄우기: 주사위 2개가 같은 눈이면 그만큼 나아가고, 아니면 한 번 쉰다 */
 const raft = (s: LandState, p: Player): LandResult => {
   const dice = [randomInt(1, 7), randomInt(1, 7)];
   s.card = null;
@@ -319,7 +319,7 @@ const raft = (s: LandState, p: Player): LandResult => {
   const notes: string[] = [];
   if (dice[0] === dice[1]) {
     p.stuck = 0;
-    notes.push("같은 눈! 뗏목을 타고 외딴섬을 빠져나왔어요.");
+    notes.push("같은 눈! 뗏목을 타고 무인도을 빠져나왔어요.");
     walk(s, dice[0] * 2, notes);
     land(s, notes);
   } else {
@@ -330,10 +330,10 @@ const raft = (s: LandState, p: Player): LandResult => {
   return { text: `🛶 뗏목 띄우기 ${dice.join(" + ")}`, notes };
 };
 
-/** 외딴섬에서 구조선 부르기: 요금을 내면 바로 평소처럼 굴린다 */
+/** 무인도에서 구조선 부르기: 요금을 내면 바로 평소처럼 굴린다 */
 export const callRescue = (s: LandState, userId: number): LandResult => {
   const p = must(s, userId, ["roll"]);
-  if (p.stuck < 1) throw err("외딴섬에 있을 때만 부를 수 있어요.");
+  if (p.stuck < 1) throw err("무인도에 있을 때만 부를 수 있어요.");
   if (p.cash < RESCUE_FEE) throw err("구조선을 부를 돈이 모자라요.");
   p.cash -= RESCUE_FEE;
   p.stuck = 0;
@@ -373,11 +373,11 @@ export const answer = (s: LandState, userId: number, yes: unknown): LandResult =
   return { text, notes: [] };
 };
 
-/** 우리 집: 지을 나라 고르기 / 환승 공항 · 자유 항공권: 갈 칸 고르기. null 이면 안 한다 */
+/** 출발 칸: 지을 나라 고르기 / 환승 공항 · 세계 여행: 갈 칸 고르기. null 이면 안 한다 */
 export const pickCell = (s: LandState, userId: number, cell: unknown): LandResult => {
   const p = must(s, userId, ["home", "airport", "travel"]);
   if (cell === null) {
-    const text = s.phase === "home" ? "건물을 짓지 않았어요." : s.phase === "travel" ? "항공권을 쓰지 않았어요." : "환승하지 않았어요.";
+    const text = s.phase === "home" ? "건물을 짓지 않았어요." : s.phase === "travel" ? "여행을 떠나지 않았어요." : "환승하지 않았어요.";
     endMove(s);
     return { text, notes: [] };
   }
@@ -397,7 +397,7 @@ export const pickCell = (s: LandState, userId: number, cell: unknown): LandResul
   const notes: string[] = [];
   walk(s, steps, notes);
   land(s, notes);
-  return { text: `✈️ ${cellName(cell)}까지 ${travel ? "자유 항공권으로 이동" : "환승"} (−${fee}만)`, notes };
+  return { text: `✈️ ${cellName(cell)}까지 ${travel ? "세계 여행" : "환승"} (−${fee}만)`, notes };
 };
 
 /** 돈이 모자랄 때 나라 팔기. 갚을 만큼 모이면 바로 낸다 */

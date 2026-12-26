@@ -97,8 +97,10 @@ export function SpecialIcon({ kind, className }: { kind: SpecialKind; className?
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
       {kind === "home" && (
         <g {...line}>
-          <path d="M13 30v25h38V30" fill="#fff" /><path d="M5 33L32 9l27 24" fill="#ef6a5b" />
-          <path d="M27 40h11v15H27z" fill="#7a4a2b" /><path d="M45 20V10h6v15" fill="#fff" />
+          <path d="M12 58V12M52 58V12" strokeWidth="6" fill="none" />
+          <path d="M8 10h48v18H8z" fill="#ef6a5b" />
+          <path d="M20 19h20M34 13l7 6-7 6" stroke="#fff" strokeWidth="4" fill="none" />
+          <path d="M12 58h40" strokeWidth="5" stroke="#f3b61f" />
         </g>
       )}
       {kind === "postcard" && (

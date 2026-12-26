@@ -16,7 +16,7 @@ type Pt = [number, number];
 export type LandLayout = {
   id: "wide" | "tall";
   cols: number; rows: number;
-  /** 둘레를 시계 방향으로 셌을 때 우리 집이 놓일 자리 */
+  /** 둘레를 시계 방향으로 셌을 때 출발 칸이 놓일 자리 */
   home: number;
   corner: number; // 모서리 칸 크기 (보통 칸 = 1)
   view: [number, number, number, number];
@@ -31,7 +31,7 @@ export type LandLayout = {
 /** 모서리 칸은 다른 칸보다 크다 */
 const TX = 58, TY = 32, CORNER = 1.35, SIDE = 8 + CORNER * 2;
 export const WIDE: LandLayout = {
-  id: "wide", cols: 10, rows: 10, home: 27, corner: CORNER, view: [-672, -66, 1344, 826],
+  id: "wide", cols: 10, rows: 10, home: 18, corner: CORNER, view: [-672, -66, 1344, 826],
   project: (x, y) => [(x - y) * TX, (x + y) * TY],
   rim: 0.32, thick: 13, slab: 26,
   flag: 36, flagY: -19, build: 34, name: 14.5, nameY: 4, price: 14, priceY: 20, icon: 34, iconY: -14, bigIcon: 56,

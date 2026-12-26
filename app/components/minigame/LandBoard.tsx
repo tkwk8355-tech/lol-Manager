@@ -46,11 +46,11 @@ function Cube({ n, rolling, index }: { n: number; rolling: boolean; index: numbe
 }
 
 const SPECIAL_INFO: Record<SpecialKind, string> = {
-  home: `지나거나 도착하면 용돈 ${SALARY}만을 받아요. 딱 도착하면 내 나라 한 곳에 건물을 지을 수 있어요.`,
+  home: `지나거나 도착하면 월급 ${SALARY}만을 받아요. 딱 도착하면 내 나라 한 곳에 건물을 지을 수 있어요.`,
   postcard: "엽서 한 장을 뽑아요. 좋은 소식일 수도, 나쁜 소식일 수도 있어요.",
   airport: `${AIRPORT_FEE}만을 내면 1~${AIRPORT_MAX_STEPS}칸 앞 중에서 원하는 칸으로 갈 수 있어요.`,
   storm: "다음에는 주사위를 1개만 굴릴 수 있어요.",
-  bank: `${DEPOSIT}만을 맡기면 다음에 우리 집을 지날 때 ${DEPOSIT_BACK}만으로 돌려받아요. 한 번에 하나만 들 수 있어요.`,
+  bank: `${DEPOSIT}만을 맡기면 다음에 출발 칸을 지날 때 ${DEPOSIT_BACK}만으로 돌려받아요. 한 번에 하나만 들 수 있어요.`,
   travel: `${TRAVEL_FEE}만을 내면 판 위 어느 칸이든 골라서 바로 갈 수 있어요.`,
   island: `최대 ${ISLAND_TURNS}번 쉬어요. 구조선(${RESCUE_FEE}만)을 부르거나, 뗏목을 띄워 주사위 2개가 같은 눈이면 바로 나와요.`,
   customs: `가지고 있는 현금의 ${CUSTOMS_RATE * 100}%를 내요.`,
@@ -152,9 +152,9 @@ export function LandRules({ className }: { className?: string }) {
       <li><b>나라</b>: 빈 나라는 살 수 있고, 산 자리에서 바로 카페까지 지을 수 있어요. 내 나라에 다시 오면 {LEVELS.slice(1).join(" → ")} 순서로 한 단계씩 지어요. 남의 나라에 가면 통행료를 내요.</li>
       <li><b>사들이기</b>: 통행료를 낸 다음, 주인이 투자한 돈의 {TAKEOVER_RATE}배를 주고 그 나라를 가져올 수 있어요. 전망탑이 있는 나라는 안 돼요.</li>
       <li><b>대륙</b>: 한 대륙 4개국 중 3곳을 가지면 통행료 1.5배, 4곳을 모두 가지면 2배예요.</li>
-      <li><b>자유 항공권</b>: {TRAVEL_FEE}만을 내면 원하는 칸 아무 데나 바로 가요.</li>
-      <li><b>외딴섬</b>: 최대 {ISLAND_TURNS}번 쉬어요. 구조선({RESCUE_FEE}만)을 부르거나 주사위 2개가 같은 눈이면 바로 나와요.</li>
-      <li><b>특별한 칸</b>: 우리 집(용돈 {SALARY}만) · 환승 공항({AIRPORT_FEE}만 내고 1~{AIRPORT_MAX_STEPS}칸 골라 가기) · 엽서 · 태풍(다음엔 주사위 1개) · 여행 적금({DEPOSIT}만 맡기면 우리 집에서 {DEPOSIT_BACK}만) · 세관(현금의 {CUSTOMS_RATE * 100}%)</li>
+      <li><b>세계 여행</b>: {TRAVEL_FEE}만을 내면 원하는 칸 아무 데나 바로 가요.</li>
+      <li><b>무인도</b>: 최대 {ISLAND_TURNS}번 쉬어요. 구조선({RESCUE_FEE}만)을 부르거나 주사위 2개가 같은 눈이면 바로 나와요.</li>
+      <li><b>특별한 칸</b>: 출발(월급 {SALARY}만) · 환승 공항({AIRPORT_FEE}만 내고 1~{AIRPORT_MAX_STEPS}칸 골라 가기) · 엽서 · 태풍(다음엔 주사위 1개) · 여행 적금({DEPOSIT}만 맡기면 출발 칸에서 {DEPOSIT_BACK}만) · 세관(현금의 {CUSTOMS_RATE * 100}%)</li>
       <li><b>돈이 모자라면</b>: 투자한 돈의 {SELL_RATE * 100}%를 받고 나라를 팔아 갚아요. 다 팔아도 모자라면 파산이에요.</li>
       <li><b>시간</b>: 굴리기 {LAND_ROLL_MS / 1000}초 · 고르기 {LAND_PICK_MS / 1000}초 · 돈 마련하기 {LAND_DEBT_MS / 1000}초. 넘기면 주사위는 대신 굴리고, 사기와 짓기는 안 한 것으로 해요.</li>
     </ol>
@@ -239,8 +239,8 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
   const here = turn ? LAND_CELLS[turn.pos].name : "";
   const status = v.over ? "여행 끝!"
     : playing ? `${nameOf(view.roll?.userId ?? view.turnUserId)} 님 ${dice.rolling ? "주사위 굴리는 중" : "이동 중"}`
-      : myTurn ? { roll: me?.stuck ? "외딴섬에 갇혔어요!" : "내 차례! 주사위를 굴려요", travel: "자유 항공권! 어디로 갈까요?", buy: `${eul(here)} 살까요?`, build: `${here}에 건물을 지을까요?`, takeover: `${eul(here)} 사들일까요?`, home: "우리 집 도착! 어디에 지을까요?", airport: "어디로 환승할까요?", bank: "여행 적금을 들까요?", debt: "나라를 팔아 돈을 마련해요" }[v.phase]
-        : { roll: turn?.stuck ? `${who}은 외딴섬에 있어요` : `${who} 차례`, travel: `${who}이 여행지를 고르는 중`, buy: `${who}이 ${eul(here)} 살지 고민 중`, build: `${who}이 건물을 지을지 고민 중`, takeover: `${who}이 ${eul(here)} 사들일지 고민 중`, home: `${who}이 지을 곳을 고르는 중`, airport: `${who}이 환승할 곳을 고르는 중`, bank: `${who}이 적금을 들지 고민 중`, debt: `${who}이 돈을 마련하는 중` }[v.phase];
+      : myTurn ? { roll: me?.stuck ? "무인도에 갇혔어요!" : "내 차례! 주사위를 굴려요", travel: "세계 여행! 어디로 갈까요?", buy: `${eul(here)} 살까요?`, build: `${here}에 건물을 지을까요?`, takeover: `${eul(here)} 사들일까요?`, home: "출발 칸 도착! 어디에 지을까요?", airport: "어디로 환승할까요?", bank: "여행 적금을 들까요?", debt: "나라를 팔아 돈을 마련해요" }[v.phase]
+        : { roll: turn?.stuck ? `${who}은 무인도에 있어요` : `${who} 차례`, travel: `${who}이 여행지를 고르는 중`, buy: `${who}이 ${eul(here)} 살지 고민 중`, build: `${who}이 건물을 지을지 고민 중`, takeover: `${who}이 ${eul(here)} 사들일지 고민 중`, home: `${who}이 지을 곳을 고르는 중`, airport: `${who}이 환승할 곳을 고르는 중`, bank: `${who}이 적금을 들지 고민 중`, debt: `${who}이 돈을 마련하는 중` }[v.phase];
 
   const yesNo = (yes: string, no: string, detail: React.ReactNode) => (
     <>
@@ -282,7 +282,7 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
         return l && yesNo(`${LEVELS[l.level + 1]} 짓기 −${costOf(cell, l.level + 1)}만`, "안 짓기", (
           <p className={styles.change}><Building level={l.level + 1} className={styles.bigBuilding} /><span>통행료 {baseTollOf(cell, l.level)}만 <b>→ {baseTollOf(cell, l.level + 1)}만</b></span></p>
         ));
-      case "bank": return yesNo(`적금 들기 −${DEPOSIT}만`, "안 들기", <p className={styles.hint}>다음에 우리 집을 지날 때 <b>{DEPOSIT_BACK}만</b>으로 돌려받아요.</p>);
+      case "bank": return yesNo(`적금 들기 −${DEPOSIT}만`, "안 들기", <p className={styles.hint}>다음에 출발 칸을 지날 때 <b>{DEPOSIT_BACK}만</b>으로 돌려받아요.</p>);
       case "takeover":
         return l && yesNo(`사들이기 −${takeoverPriceOf(cell, l.level)}만`, "안 하기", <PriceTable cell={cell} view={v} />);
       case "travel":
@@ -353,7 +353,7 @@ export default function LandBoard({ view, myId, live, turnLeft, turnMs, act }: {
             <div className={styles.seatText}>
               <b>{p.name}{p.userId === myId ? " (나)" : ""}</b>
               {p.out ? <small>{p.out === "bankrupt" ? "파산" : "나감"}</small> : <small>재산 {p.worth}만<span className={styles.count}> · {cellsOf(v.lands, p.userId).length}개국</span></small>}
-              {(p.oneDie || p.coupon || p.saving || p.stuck > 0) && !p.out && <small className={styles.tags}>{p.stuck > 0 && <i>외딴섬</i>}{p.oneDie && <i>주사위 1개</i>}{p.coupon && <i>통행료 반값</i>}{p.saving && <i>적금</i>}</small>}
+              {(p.oneDie || p.coupon || p.saving || p.stuck > 0) && !p.out && <small className={styles.tags}>{p.stuck > 0 && <i>무인도</i>}{p.oneDie && <i>주사위 1개</i>}{p.coupon && <i>통행료 반값</i>}{p.saving && <i>적금</i>}</small>}
             </div>
             {!p.out && <span className={styles.cash}>{p.cash}<small>만</small><CashDelta cash={p.cash} /></span>}
           </div>
