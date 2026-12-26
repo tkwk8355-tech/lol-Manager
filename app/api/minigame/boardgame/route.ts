@@ -14,7 +14,7 @@ import {
 //   방: create { name, game } | join | leave | sync | ready { ready } | start | chat { text }
 //   스플렌더: take { gems: Gem[] } | reserve { cardId } 또는 { tier } | buy { cardId } | discard { color } | pass
 //   정글 포커: jgive { card, to, claim } | jguess { saidTrue } | jpeek | jpass { to, claim }
-//   비법 도둑: mmove { place } | mguess { person, tool } | mshow { card } | maccuse { person, tool, place } | mend
+//   도둑 잡기: mmove { place } | mguess { person, tool } | mshow { card } | maccuse { person, tool, place } | mend
 // =============================================================
 
 export const dynamic = "force-dynamic";

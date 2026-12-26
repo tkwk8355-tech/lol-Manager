@@ -1,7 +1,7 @@
 "use client";
 
 // =============================================================
-// 보드게임 · 비법 도둑 판 화면 (BoardgameGame.tsx 안에서 쓴다) — 규칙은 lib/mysteryShared.ts, 그림은 mysteryArt.tsx
+// 보드게임 · 도둑 잡기 판 화면 (BoardgameGame.tsx 안에서 쓴다) — 규칙은 lib/mysteryShared.ts, 그림은 mysteryArt.tsx
 // - 위: 지금 누가 무엇을 해야 하는지 + 남은 시간, 탐정 자리
 // - PC: 추리 기록 | 야시장 지도 + 손패 · 행동 | 추리 수첩.  폰: 지도 / 수첩 / 기록 탭 + 아래에 손패 · 행동
 // - 수첩: 확실한 칸은 서버가 준 정보로 자동 표시, 나머지는 눌러서 X → ? → O (이 브라우저에 판마다 저장)
@@ -424,7 +424,7 @@ export default function MysteryBoard({ view, myId: viewerId, live, turnLeft, tur
         {view.over && view.solution && (
           <div className={styles.result}>
             <div>
-              <h3>{view.winner !== null ? `${nameOf(view.winner)} 님이 비법 도둑을 잡았어요!` : "사람이 부족해서 게임이 끝났어요"}</h3>
+              <h3>{view.winner !== null ? `${nameOf(view.winner)} 님이 도둑을 잡았어요!` : "사람이 부족해서 게임이 끝났어요"}</h3>
               <p>{view.winReason === "last" ? "다른 탐정이 모두 물러나 마지막까지 남았어요." : view.winReason === "accuse" ? "최종 고발이 딱 맞았어요." : ""} 이번 판의 정답이에요.</p>
             </div>
             <div className={styles.answer}>

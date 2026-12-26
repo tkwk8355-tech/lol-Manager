@@ -1,11 +1,11 @@
 // =============================================================
 // 미니게임: 보드게임 방 (서버 메모리 상태) — 끝말잇기 · 라이어 게임과 같은 구조
-// - 방을 만들 때 어떤 보드게임을 할지 고른다 (스플렌더 · 정글 포커 · 비법 도둑). 방/게임 상태는 서버 메모리에 둔다.
+// - 방을 만들 때 어떤 보드게임을 할지 고른다 (스플렌더 · 정글 포커 · 도둑 잡기). 방/게임 상태는 서버 메모리에 둔다.
 // - 요청이 들어올 때마다 advance()로 시간 초과 · 나간 사람을 따라잡는다.
 // - 방장을 뺀 모두가 '준비 완료'를 눌러야 방장이 시작할 수 있다. 게임이 끝나면 다음 판도 다시 준비한다.
 // - 스플렌더: 한 차례 90초. 넘기면 자동으로 차례를 넘긴다(토큰 돌려주기 중이면 자동으로 돌려준다).
 // - 정글 포커: 건네기 60초 · 답하기 45초. 넘기면 아무 카드나 사실대로 건네거나 아무거나 맞힌다 (lib/jungleEngine.ts).
-// - 비법 도둑: 한 차례 90초 · 반박 카드 고르기 30초(그동안 차례 시간은 멈춘다). 넘기면 차례를 넘기거나 아무 카드나 보여 준다 (lib/mysteryEngine.ts).
+// - 도둑 잡기: 한 차례 90초 · 반박 카드 고르기 30초(그동안 차례 시간은 멈춘다). 넘기면 차례를 넘기거나 아무 카드나 보여 준다 (lib/mysteryEngine.ts).
 // - 클랜 포인트와는 상관없다.
 // =============================================================
 
@@ -43,8 +43,8 @@ type Room = {
   splendor: SplendorState | null;
   jungle: Jungle.JungleState | null;
   mystery: Mystery.MysteryState | null;
-  mysteryTurn: number; // 비법 도둑: 마지막으로 시간을 잰 차례
-  mysteryLeft: number; // 비법 도둑: 반박이 시작될 때 남아 있던 차례 시간
+  mysteryTurn: number; // 도둑 잡기: 마지막으로 시간을 잰 차례
+  mysteryLeft: number; // 도둑 잡기: 반박이 시작될 때 남아 있던 차례 시간
   turnEndsAt: number;
   turnMs: number;
   seenTurn: number; // 마지막으로 제한 시간을 잰 차례 번호
@@ -132,7 +132,7 @@ const afterJungle = (room: Room, actorId: number, result: MoveResult | null, now
   }
 };
 
-/** 비법 도둑: 차례 시간은 사람이 바뀔 때만 새로 재고, 반박을 고르는 동안은 멈춰 둔다 */
+/** 도둑 잡기: 차례 시간은 사람이 바뀔 때만 새로 재고, 반박을 고르는 동안은 멈춰 둔다 */
 const afterMystery = (room: Room, actorId: number, result: MoveResult | null, now: number) => {
   const m = room.mystery;
   if (!m) return;
@@ -482,7 +482,7 @@ export const junglePeek = (userId: number, roomId: number) => doJungle(userId, r
 export const junglePass = (userId: number, roomId: number, to: unknown, claim: unknown) =>
   doJungle(userId, roomId, j => Jungle.passCard(j, userId, to, Number(claim)));
 
-// ---- 비법 도둑 행동 (값 검사는 lib/mysteryEngine.ts 에서 한다)
+// ---- 도둑 잡기 행동 (값 검사는 lib/mysteryEngine.ts 에서 한다)
 
 export const mysteryMove = (userId: number, roomId: number, place: unknown) => doMystery(userId, roomId, m => Mystery.moveTo(m, userId, place));
 export const mysteryGuess = (userId: number, roomId: number, person: unknown, tool: unknown) => doMystery(userId, roomId, m => Mystery.guess(m, userId, person, tool));

@@ -1,6 +1,6 @@
 // =============================================================
 // 보드게임 방: 서버 · 화면이 함께 쓰는 게임 목록 · 타입 (lib/boardgameGame.ts 참고)
-// - 방을 만들 때 어떤 보드게임을 할지 고른다. 스플렌더 · 정글 포커 · 비법 도둑.
+// - 방을 만들 때 어떤 보드게임을 할지 고른다. 스플렌더 · 정글 포커 · 도둑 잡기.
 // - 새 보드게임을 넣으려면: BOARD_GAMES 에 한 줄 + lib/<게임>Engine.ts + 화면 컴포넌트,
 //   그리고 boardgameGame.ts / BoardgameGame.tsx 의 game 분기에 연결한다.
 // =============================================================
@@ -41,7 +41,7 @@ export const BOARD_GAMES: BoardGameInfo[] = [
     min: JUNGLE_MIN_PLAYERS, max: JUNGLE_MAX_PLAYERS, minutes: "10~20분", art: ["🐉", "🃏", "👑"],
   },
   {
-    id: "mystery", title: "비법 도둑", icon: "🏮",
+    id: "mystery", title: "도둑 잡기", icon: "🏮",
     desc: "야시장에서 사라진 비법 소스! 누가 · 무엇으로 · 어디에 숨겼는지 먼저 밝히면 승리",
     min: MYSTERY_MIN_PLAYERS, max: MYSTERY_MAX_PLAYERS, minutes: "20~40분", art: ["🏮", "🔍", "🤫"],
   },

@@ -4,7 +4,7 @@
 // 미니게임: 보드게임 (온라인 · 폰 가능)
 // - 방 목록 → 방 만들기(어떤 보드게임을 할지 고르기) → 방장 말고 모두 '준비 완료' → 방장이 시작
 // - 지금 고를 수 있는 보드게임: 스플렌더 (2~4명, SplendorBoard.tsx) · 정글 포커 (3~6명, JungleBoard.tsx)
-//   · 비법 도둑 (2~5명, MysteryBoard.tsx) — 새로고침해도 나가지지 않고 15초 안에 돌아오면 이어진다
+//   · 도둑 잡기 (2~5명, MysteryBoard.tsx) — 새로고침해도 나가지지 않고 15초 안에 돌아오면 이어진다
 // - 0.6초마다 서버에 살아 있다고 알리고 방 상태를 받아온다. 채팅은 언제나 쓸 수 있다.
 // =============================================================
 
@@ -25,7 +25,7 @@ import { MYSTERY_TURN_MS } from "@/lib/mysteryShared";
 const API = "/api/minigame/boardgame";
 const SYNC_MS = 600;
 const LIST_MS = 2_000;
-/** 비법 도둑: 게임 중 새로고침했을 때 돌아올 방 번호 (이 탭에서만) */
+/** 도둑 잡기: 게임 중 새로고침했을 때 돌아올 방 번호 (이 탭에서만) */
 const RESUME_KEY = "boardgame-resume-room";
 const setResume = (roomId: number | null) => {
   try { if (roomId === null) sessionStorage.removeItem(RESUME_KEY); else sessionStorage.setItem(RESUME_KEY, String(roomId)); } catch { /* 무시 */ }
@@ -160,7 +160,7 @@ function RoomList({ notice, onEnter }: { notice: string; onEnter: (id: number) =
         </div>
       )}
       <div className={`ui-card ${styles.rules}`}>
-        <h4>🏮 비법 도둑 규칙</h4>
+        <h4>🏮 도둑 잡기 규칙</h4>
         <MysteryRules />
       </div>
       <p className={styles.dim}>클랜 포인트와는 상관없어요. 게임 중에 들어오면 구경하다가 다음 판부터 참여해요.</p>
@@ -209,7 +209,7 @@ function BoardgameRoom({ roomId, onExit }: { roomId: number; onExit: (message?: 
     return () => { running = false; clearInterval(t); clearInterval(tick); };
   }, [roomId, apply, onExit]);
 
-  // 비법 도둑은 게임 중에 새로고침해도 이어서 할 수 있게 나가기를 보내지 않는다 (안 돌아오면 서버가 15초 뒤 내보낸다)
+  // 도둑 잡기는 게임 중에 새로고침해도 이어서 할 수 있게 나가기를 보내지 않는다 (안 돌아오면 서버가 15초 뒤 내보낸다)
   const keepSeat = view?.game === "mystery" && view.status === "playing";
   useEffect(() => { if (view) setResume(keepSeat ? roomId : null); }, [view, keepSeat, roomId]);
 
