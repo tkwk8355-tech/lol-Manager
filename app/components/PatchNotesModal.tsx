@@ -11,15 +11,16 @@
 import { useEffect, useState } from "react";
 import styles from "./PatchNotesModal.module.css";
 
-export const PATCH_DATE = "2026-12-26";
+export const PATCH_DATE = "2026-12-13";
 /** 같은 날 내용을 고쳐서 '다시 보지 않기' 한 사람에게도 다시 보여야 할 때 숫자를 올린다 */
-const PATCH_REV = 1;
+const PATCH_REV = 2;
 
 type Note = { icon: string; title: string; lines: string[] };
 
 // 항목마다 설명은 한 줄로 짧게 쓴다
 const TODAY_NOTES: Note[] = [
-  { icon: "🃏", title: "카드 짝 맞추기 얼굴 바로 표시", lines: ["카드를 뒤집으면 챔피언 얼굴이 바로 나와요."] },
+  { icon: "🔍", title: "틀린그림 찾기 정답 수정", lines: ["다른 곳을 눌러도 안 되던 그림 23장의 정답 위치를 고쳤어요."] },
+  { icon: "🛋️", title: "신규 가구 · 인형 추가", lines: ["신규 가구 뽑기에 가구 8종이 추가됐어요.", "인형 뽑기에 새 인형 6종이 들어갔어요."] },
 ];
 
 const HIDE_KEY = `patch-notes-hidden-${PATCH_DATE}-r${PATCH_REV}`;

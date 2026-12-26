@@ -2579,8 +2579,7 @@ fix: 카드 짝 맞추기 - 뒤집는 순간 챔피언 얼굴이 바로 나오�
   (개발자 도구로 정답을 볼 수 있게 되는 점은 감수하기로 함)
 - 뒤집기는 뒤에서 누른 순서대로 서버에 알려 시간 재기 · 확인 · 기록 저장은 그대로 서버가 함
 - 다 맞춘 뒤 서버 답을 못 받으면(15초 제한) 화면에서 잰 시간과 저장 실패 안내를 결과로 보여줌
-- 패치 노트(2026-12-26) 갱신
 
 [변경 파일]
 - lib/memoryGame.ts, app/api/minigame/memory/route.ts
-- app/components/minigame/MemoryGame.tsx, app/components/PatchNotesModal.tsx
+- app/components/minigame/MemoryGame.tsx
